@@ -231,7 +231,8 @@ export default function TaskForm({ task, onClose, onSaved, defaultAssigneeId }) 
                 <input type="date" value={form.dueDate} onChange={set('dueDate')} />
               </label>
               <label>Due time
-                <input type="time" value={form.dueTime} onChange={set('dueTime')} disabled={!form.dueDate} />
+                <input type="time" value={form.dueTime}
+                  onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, dueTime: v, dueDate: f.dueDate || isoDay() })); }} />
               </label>
             </div>
             <p className="hint">Leave the due date empty if the task has no deadline.</p>
