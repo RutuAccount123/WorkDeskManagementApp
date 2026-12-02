@@ -132,7 +132,7 @@ function ticketSource(t) {
 }
 function createTicketTask(k, about, priority, aboutDue) {
   const now = new Date();
-  const endOfDay = new Date(); endOfDay.setHours(18, 0, 0, 0);
+  const endOfDay = new Date(); endOfDay.setHours(18, 30, 0, 0);
   const due = aboutDue && new Date(aboutDue) > now ? aboutDue
     : (endOfDay > now ? endOfDay : new Date(now.getTime() + 3600000)).toISOString();
   const t = {
@@ -525,7 +525,7 @@ function workflowRunsOn(wf, day) {
 }
 
 /** Carries estimated effort through working-hour windows and skips Sundays and office holidays. */
-function workDeadline(startedAt, estimatedHours, workStart = '10:00', workEnd = '18:00') {
+function workDeadline(startedAt, estimatedHours, workStart = '10:00', workEnd = '18:30') {
   let remaining = Math.round(Number(estimatedHours) * 60);
   let cursor = new Date(startedAt);
   for (let searched = 0; searched < 36500; searched += 1) {
@@ -1219,7 +1219,7 @@ function route(method, path, query, body, me) {
       if (t.estimatedHours != null && (to === 'IN_PROGRESS' || (to === 'COMPLETED' && !t.startedAt))) {
         t.startedAt = now;
         const run = t.workflowRunId && db.workflowRuns.find((r) => r.id === t.workflowRunId);
-        t.dueAt = workDeadline(now, t.estimatedHours, run?.startTime || '10:00', run?.endTime || '18:00').toISOString();
+        t.dueAt = workDeadline(now, t.estimatedHours, run?.startTime || '10:00', run?.endTime || '18:30').toISOString();
         t.dueSoonReminded = false;
         t.overdueReminded = false;
       } else if (t.estimatedHours != null && ['TODO', 'REOPENED'].includes(to)) {
@@ -1259,7 +1259,7 @@ function route(method, path, query, body, me) {
       const due = estimatedHours != null && t.startedAt && !['TODO', 'REOPENED'].includes(t.status)
         ? workDeadline(t.startedAt, estimatedHours,
           db.workflowRuns.find((r) => r.id === t.workflowRunId)?.startTime || '10:00',
-          db.workflowRuns.find((r) => r.id === t.workflowRunId)?.endTime || '18:00').toISOString()
+          db.workflowRuns.find((r) => r.id === t.workflowRunId)?.endTime || '18:30').toISOString()
         : estimatedHours != null ? null : newDue;
       const changes = [];
       if (t.title !== body.title.trim()) changes.push('title');
@@ -1331,7 +1331,7 @@ function route(method, path, query, body, me) {
       const scheduledTime = body.scheduledTime || null;
       const byMinutes = scheduledTime && body.durationMinutes != null;
       const dueDaysAfter = scheduledTime && !byMinutes ? Number(body.dueDaysAfter || 0) : 0;
-      const plainDue = (body.dueTime || '18:00').length === 5 ? `${body.dueTime || '18:00'}:00` : body.dueTime;
+      const plainDue = (body.dueTime || '18:30').length === 5 ? `${body.dueTime || '18:30'}:00` : body.dueTime;
       if (scheduledTime && !byMinutes) {
         const max = { DAILY: 0, WEEKLY: 6, MONTHLY: 27, YEARLY: 364 }[body.frequency];
         if (dueDaysAfter < 0) throw bad('The due date cannot be before the start date');

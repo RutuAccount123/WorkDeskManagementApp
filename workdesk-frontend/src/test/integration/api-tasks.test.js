@@ -72,9 +72,9 @@ describe('own work', () => {
     await asUser(PRIYA);
     const task = await taskService.create({ title: 'Estimated work', status: 'IN_PROGRESS', estimatedHours: 4 });
     expect(task.estimatedHours).toBe(4);
-    expect(task.dueAt).toBe(new Date('2025-01-04T13:00:00').toISOString());
+    expect(task.dueAt).toBe(new Date('2025-01-04T12:30:00').toISOString());
 
-    vi.setSystemTime(new Date('2025-01-04T13:01:00'));
+    vi.setSystemTime(new Date('2025-01-04T12:31:00'));
     expect((await taskService.get(task.id)).overdue).toBe(true);
   });
 

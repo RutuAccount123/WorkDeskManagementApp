@@ -208,7 +208,7 @@ public class RecurringTaskService {
                 throw new BadRequestException("Use either a due date or estimated hours, not both");
             }
             scheduledTime = OfficeTime.parseTime(req.scheduledTime(), "Choose a valid scheduled time");
-            dueTime = OfficeTime.parseTime(Texts.isBlank(req.dueTime()) ? "18:00" : req.dueTime(), "Choose a due time");
+            dueTime = OfficeTime.parseTime(Texts.isBlank(req.dueTime()) ? "18:30" : req.dueTime(), "Choose a due time");
             dueDaysAfter = req.dueDaysAfter() == null ? 0 : req.dueDaysAfter();
             int maxDays = switch (frequency) {
                 case DAILY -> 0;
@@ -242,7 +242,7 @@ public class RecurringTaskService {
             }
             durationMinutes = req.durationMinutes();
         } else {
-            dueTime = OfficeTime.parseTime(Texts.isBlank(req.dueTime()) ? "18:00" : req.dueTime(), "Choose a due time");
+            dueTime = OfficeTime.parseTime(Texts.isBlank(req.dueTime()) ? "18:30" : req.dueTime(), "Choose a due time");
         }
         tpl.setTitle(req.title().trim());
         tpl.setDescription(Texts.trimToEmpty(req.description()));

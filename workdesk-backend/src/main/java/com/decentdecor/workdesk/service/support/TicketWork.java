@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class TicketWork {
     private static final int MAX_TITLE = 200;
-    private static final LocalTime END_OF_DAY = LocalTime.of(18, 0);
+    private static final LocalTime END_OF_DAY = LocalTime.of(18, 30);
 
     private final TaskRepository tasks;
     private final ActivityLogger activity;

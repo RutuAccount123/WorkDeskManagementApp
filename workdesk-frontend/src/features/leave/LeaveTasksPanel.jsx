@@ -20,7 +20,7 @@ function firstWorkingDay(leaves) {
 /** One task that fell on a leave day: Allow (pick a new due date) or Deny (skip it). */
 function LeaveTask({ task, defaultDay, onDone }) {
   const [day, setDay] = useState(defaultDay);
-  const [time, setTime] = useState(task.dueAt ? new Date(task.dueAt).toTimeString().slice(0, 5) : '18:00');
+  const [time, setTime] = useState(task.dueAt ? new Date(task.dueAt).toTimeString().slice(0, 5) : '18:30');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -30,7 +30,7 @@ function LeaveTask({ task, defaultDay, onDone }) {
     setBusy(true);
     setError('');
     try {
-      await taskService.leaveDecision(task.id, decision, decision === 'ALLOW' ? `${day}T${time || '18:00'}` : null, note.trim() || null);
+      await taskService.leaveDecision(task.id, decision, decision === 'ALLOW' ? `${day}T${time || '18:30'}` : null, note.trim() || null);
       onDone();
     } catch (e) {
       setError(e.message);

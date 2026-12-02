@@ -9,7 +9,7 @@ export const REPEAT_LABEL = { DAILY: 'Daily', WEEKLY: 'Weekly', MONTHLY: 'Monthl
 const parse = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const atTime = (d, hhmm) => {
-  const [h, m] = (hhmm || '18:00').split(':').map(Number);
+  const [h, m] = (hhmm || '18:30').split(':').map(Number);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m || 0, 0, 0);
 };
 

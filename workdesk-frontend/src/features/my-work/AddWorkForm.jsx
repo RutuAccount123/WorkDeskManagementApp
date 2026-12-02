@@ -29,10 +29,10 @@ export default function AddWorkForm({ task, defaultDate, onClose, onSaved }) {
     repeat: 'ONCE',
     dayOfWeek: todayName === 'SUNDAY' ? 'MONDAY' : todayName,
     date: existing ? existing.slice(0, 10) : isoDay(defaultDate || new Date()),
-    time: existing ? existing.slice(11, 16) : '18:00',
+    time: existing ? existing.slice(11, 16) : '18:30',
     scheduledTime: '09:30',
     dueGap: 0,          // weekly / monthly / yearly: days from each start to its due date
-    dueTime: '18:00',
+    dueTime: '18:30',
     priority: task?.priority || 'MEDIUM',
     status: 'TODO',
     reviewerId: task?.reviewer ? String(task.reviewer.id) : '',
@@ -77,7 +77,7 @@ export default function AddWorkForm({ task, defaultDate, onClose, onSaved }) {
       } else {
         const body = {
           title: form.title, description: form.description, priority: form.priority,
-          dueAt: form.date ? `${form.date}T${form.time || '18:00'}` : null,
+          dueAt: form.date ? `${form.date}T${form.time || '18:30'}` : null,
           showDaily: !!form.date && form.showDaily,
           reviewerId: form.reviewerId ? Number(form.reviewerId) : null,
         };

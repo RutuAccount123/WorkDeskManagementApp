@@ -23,7 +23,7 @@ export default function FormLinkDialog({ workflow, canManage, onClose, onChanged
   const [people, setPeople] = useState([]);
   const [chosen, setChosen] = useState([]);
   const [dueDate, setDueDate] = useState('');
-  const [dueTime, setDueTime] = useState('18:00');
+  const [dueTime, setDueTime] = useState('18:30');
   const [assigned, setAssigned] = useState('');
   const token = workflow.publicFormToken;
   const url = token ? formLinkUrl(token, workflow.name) : '';
@@ -68,7 +68,7 @@ export default function FormLinkDialog({ workflow, canManage, onClose, onChanged
         title: `Fill the form: ${workflow.name}`.slice(0, 200),
         description: `${shareMessage(workflow.name, url)}\n\nOpen the link, fill the form and press Submit. Then mark this task as done.`,
         priority: 'MEDIUM',
-        dueAt: dueDate ? `${dueDate}T${dueTime || '18:00'}` : null,
+        dueAt: dueDate ? `${dueDate}T${dueTime || '18:30'}` : null,
         noReview: true,
       };
       if (chosen.length === 1) await taskService.create({ ...task, assigneeId: chosen[0] });

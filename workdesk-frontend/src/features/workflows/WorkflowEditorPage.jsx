@@ -36,7 +36,7 @@ export default function WorkflowEditorPage() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     name: '', trigger: '', department: '', frequency: fromTask ? 'ON_DEMAND' : 'DAILY', dayOfWeek: 'MONDAY',
-    startTime: '10:00', endTime: '18:00', sourceTaskId: fromTask ? String(fromTask) : '', startNow: !!fromTask,
+    startTime: '10:00', endTime: '18:30', sourceTaskId: fromTask ? String(fromTask) : '', startNow: !!fromTask,
     unassigned: false,
     formFields: [{ label: '', type: 'text', required: true, options: '' }],
     steps: [blankStep(user.id), blankStep(user.id), blankStep(user.id)],

@@ -19,7 +19,7 @@ const repeatTimeText = (t) => {
 
 const EMPTY = {
   title: '', description: '', assigneeId: '', priority: 'MEDIUM', frequency: 'DAILY', dayOfWeek: 'MONDAY',
-  dueTime: '18:00', startDate: isoDay(), scheduledTime: '09:30',
+  dueTime: '18:30', startDate: isoDay(), scheduledTime: '09:30',
   dueGap: 0,   // weekly / monthly / yearly: days from each start to its due date
 };
 
@@ -29,8 +29,7 @@ function TemplateForm({ template, employees, onClose, onSaved }) {
   const [form, setForm] = useState(template
     ? {
       ...EMPTY, ...template, assigneeId: template.assignee.id, dayOfWeek: template.dayOfWeek || 'MONDAY',
-      reviewerId: template.reviewer?.id ? String(template.reviewer.id)
-        : template.assignee.id === user.id ? 'none' : String(template.createdBy?.id || user.id),
+      reviewerId: template.reviewer?.id ? String(template.reviewer.id) : 'none',
       startDate: template.startDate || isoDay(),
       // older tasks saved without a start time get 09:30; ones saved with minutes keep their due time, same day
       scheduledTime: template.scheduledTime ? template.scheduledTime.slice(0, 5) : '09:30',
@@ -62,6 +61,7 @@ function TemplateForm({ template, employees, onClose, onSaved }) {
       dueDaysAfter: Number(form.dueGap) || 0,
       estimatedHours: null,
       reviewerId: form.reviewerId === 'none' ? null : Number(form.reviewerId),
+      noReview: form.reviewerId === 'none',
       image: image || null,
     };
     try {
@@ -100,7 +100,7 @@ function TemplateForm({ template, employees, onClose, onSaved }) {
         <div className="grid-2">
           <label>Reviewed by
             <select value={form.reviewerId} onChange={set('reviewerId')}>
-              {String(form.assigneeId) === String(user.id) && <option value="none">No review needed</option>}
+              <option value="none">No review needed</option>
               {employees.filter((e) => e.active && String(e.id) !== String(form.assigneeId))
                 .map((e) => <option key={e.id} value={e.id}>{e.id === user.id ? `Me (${e.fullName})` : e.fullName}</option>)}
             </select>

@@ -23,7 +23,7 @@ public class WorkSchedule {
 
     public WorkSchedule(WorkingDays workingDays, OfficeTime time,
                         @Value("${wd.workday.start:10:00}") String defaultStart,
-                        @Value("${wd.workday.end:18:00}") String defaultEnd) {
+                        @Value("${wd.workday.end:18:30}") String defaultEnd) {
         this.workingDays = workingDays;
         this.time = time;
         this.defaultStart = LocalTime.parse(defaultStart);

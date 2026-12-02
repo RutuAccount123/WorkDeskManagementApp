@@ -34,7 +34,7 @@ export default function TaskForm({ task, onClose, onSaved, defaultAssigneeId }) 
       : String(defaultAssigneeId || user.id) === String(user.id) ? NO_REVIEW : String(user.id),
     priority: task?.priority || 'MEDIUM',
     dueDate: toLocalInput(task?.dueAt).slice(0, 10),
-    dueTime: toLocalInput(task?.dueAt).slice(11, 16) || '18:00',
+    dueTime: toLocalInput(task?.dueAt).slice(11, 16) || '18:30',
     showDaily: !!task?.showDaily,   // show in To do every day until the due date
     repeat: 'ONCE',
     dayOfWeek: new Date().toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase() === 'SUNDAY'
@@ -107,7 +107,7 @@ export default function TaskForm({ task, onClose, onSaved, defaultAssigneeId }) 
       const body = {
         title: form.title, description: form.description, priority: form.priority,
         ...(form.repeat === 'ONCE' || task ? {
-          dueAt: form.dueDate ? `${form.dueDate}T${form.dueTime || '18:00'}` : null,
+          dueAt: form.dueDate ? `${form.dueDate}T${form.dueTime || '18:30'}` : null,
           showDaily: !!form.dueDate && form.showDaily,
           estimatedHours: null,
           reviewerId: form.reviewerId === NO_REVIEW ? null : Number(form.reviewerId),
