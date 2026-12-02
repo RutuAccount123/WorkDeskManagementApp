@@ -64,6 +64,30 @@ export const taskService = {
   },
   update: (id, data) => http(`/api/tasks/${id}`, { method: 'PUT', body: data }),
   remove: (id) => http(`/api/tasks/${id}`, { method: 'DELETE' }),
+  /** Delete several tasks at once (admins). All or nothing on a current backend. */
+  removeMany: async (taskIds) => {
+    try {
+      return await http('/api/tasks/batch/delete', { method: 'POST', body: { taskIds } });
+    } catch (error) {
+      if (error.status !== 405) throw error;
+
+      let deleted = 0;
+      for (const taskId of taskIds) {
+        try {
+          await http(`/api/tasks/${taskId}`, { method: 'DELETE' });
+          deleted += 1;
+        } catch (fallbackError) {
+          if (!deleted) throw fallbackError;
+          const partialError = new Error(
+            `Deleted ${deleted} of ${taskIds.length} tasks. The next delete failed: ${fallbackError.message}`,
+          );
+          partialError.status = fallbackError.status;
+          throw partialError;
+        }
+      }
+      return null;
+    }
+  },
   /** attachments: optional proof of work [{ fileName, contentType, data (Base64) }] when marking done / submitting. */
   changeStatus: (id, status, comment, attachments) => http(`/api/tasks/${id}/status`, {
     method: 'POST', body: attachments?.length ? { status, comment, attachments } : { status, comment },

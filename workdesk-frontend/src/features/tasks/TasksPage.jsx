@@ -35,6 +35,8 @@ export default function Tasks() {
   const [error, setError] = useState('');
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
   const [approving, setApproving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);   // admins: pick several tasks to delete
 
   const scope = params.get('scope') || (isAdmin ? 'all' : 'assigned');
   const view = params.get('status') || 'open';
@@ -90,30 +92,52 @@ export default function Tasks() {
       && (isAdmin || task.reviewer?.id === user.id))
     : [];
   const reviewableIds = reviewableTasks.map((task) => task.id);
-  const allReviewableSelected = reviewableIds.length > 0
-    && reviewableIds.every((id) => selectedTaskIds.includes(id));
-  const toggleReviewableSelection = () => {
-    setSelectedTaskIds((selected) => allReviewableSelected
-      ? selected.filter((id) => !reviewableIds.includes(id))
-      : [...new Set([...selected, ...reviewableIds])]);
+  // Normally only submitted tasks can be ticked (to approve). In "Select tasks" mode an admin can tick any shown task.
+  const selectableIds = selectMode && tasks ? groupFmsTasks(tasks).map((task) => task.id) : reviewableIds;
+  const exitSelectMode = () => { setSelectMode(false); setSelectedTaskIds([]); };
+  const allSelected = selectableIds.length > 0
+    && selectableIds.every((id) => selectedTaskIds.includes(id));
+  const toggleAllSelection = () => {
+    setSelectedTaskIds((selected) => allSelected
+      ? selected.filter((id) => !selectableIds.includes(id))
+      : [...new Set([...selected, ...selectableIds])]);
   };
   const toggleTaskSelection = (id) => {
     setSelectedTaskIds((selected) => selected.includes(id)
       ? selected.filter((selectedId) => selectedId !== id)
       : [...selected, id]);
   };
+  const selectedReviewableIds = selectedTaskIds.filter((id) => reviewableIds.includes(id));
+  const busy = approving || deleting;
   const approveSelected = async () => {
-    if (!selectedTaskIds.length) return;
+    if (!selectedReviewableIds.length) return;
     setApproving(true);
     setError('');
     try {
-      await taskService.approveMany(selectedTaskIds);
+      await taskService.approveMany(selectedReviewableIds);
       setSelectedTaskIds([]);
       await load();
     } catch (e) {
       setError(e.message);
     } finally {
       setApproving(false);
+    }
+  };
+  const deleteSelected = async () => {
+    const count = selectedTaskIds.length;
+    if (!count) return;
+    if (!window.confirm(`Delete ${count} selected task${count === 1 ? '' : 's'} and ${count === 1 ? 'its' : 'their'} history permanently?`)) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await taskService.removeMany(selectedTaskIds);
+      exitSelectMode();
+      await load();
+    } catch (e) {
+      setError(e.message);
+      await load();
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -126,6 +150,9 @@ export default function Tasks() {
         </div>
         <div className="row">
           {!isAdmin && <button className="btn ghost" onClick={() => setEditing({ own: true })}>Add my work</button>}
+          {isAdmin && tasks?.length > 0 && (selectMode
+            ? <button className="btn ghost" onClick={exitSelectMode}>Cancel selection</button>
+            : <button className="btn ghost" onClick={() => setSelectMode(true)}>Select tasks</button>)}
           <button className="btn primary" onClick={() => setEditing({})}>Assign a task</button>
         </div>
       </header>
@@ -168,21 +195,29 @@ export default function Tasks() {
       </div>
 
       {error && <p className="error">{error}</p>}
-      {reviewableTasks.length > 0 && (
+      {selectableIds.length > 0 && (
         <div className="row task-bulk-actions">
           <label className="check">
-            <input type="checkbox" checked={allReviewableSelected} onChange={toggleReviewableSelection} />
-            Select all submitted tasks ({reviewableTasks.length})
+            <input type="checkbox" checked={allSelected} onChange={toggleAllSelection} />
+            {selectMode ? `Select all tasks (${selectableIds.length})` : `Select all submitted tasks (${selectableIds.length})`}
           </label>
-          <button className="btn primary" disabled={!selectedTaskIds.length || approving} onClick={approveSelected}>
-            {approving ? 'Approving…' : `Approve selected${selectedTaskIds.length ? ` (${selectedTaskIds.length})` : ''}`}
-          </button>
+          {reviewableIds.length > 0 && (
+            <button className="btn primary" disabled={!selectedReviewableIds.length || busy} onClick={approveSelected}>
+              {approving ? 'Approving…' : `Approve selected${selectedReviewableIds.length ? ` (${selectedReviewableIds.length})` : ''}`}
+            </button>
+          )}
+          {selectMode && (
+            <button className="btn danger-ghost" disabled={!selectedTaskIds.length || busy} onClick={deleteSelected}>
+              {deleting ? 'Deleting…' : `Delete selected${selectedTaskIds.length ? ` (${selectedTaskIds.length})` : ''}`}
+            </button>
+          )}
+          {selectMode && <button className="btn ghost" onClick={exitSelectMode} disabled={busy}>Cancel</button>}
         </div>
       )}
       {tasks === null ? <p className="muted">Loading…</p> : (
         <TaskBoard tasks={tasks} onOpen={(id) => setParam('open', String(id))} showAssignee={scope !== 'assigned'}
           cardLayout columns={!singleGroup} pageSize={5}
-          selectableTaskIds={reviewableIds} selectedTaskIds={selectedTaskIds} onToggleTask={toggleTaskSelection}
+          selectableTaskIds={selectableIds} selectedTaskIds={selectedTaskIds} onToggleTask={toggleTaskSelection}
           emptyText={scope === 'review' ? 'Nothing waiting for your review.'
             : scope === 'created' ? 'You haven’t assigned any matching tasks to others.'
               : view === 'open' ? 'No open tasks match these filters.' : `No ${STATUS_LABEL[view]?.toLowerCase() || ''} tasks match these filters.`} />

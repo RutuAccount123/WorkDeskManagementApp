@@ -15,7 +15,7 @@ export default function MyRepeatingPage() {
           <p className="muted">Daily and weekly tasks you do or set up. To stop one, ask an admin with a ticket.</p>
         </div>
       </header>
-      <RepeatingTaskList refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
+      <RepeatingTaskList searchable refreshKey={refresh} onChanged={() => setRefresh((n) => n + 1)} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import com.decentdecor.workdesk.dto.task.ActivityResponse;
 import com.decentdecor.workdesk.dto.task.ChecklistTickRequest;
 import com.decentdecor.workdesk.dto.task.LeaveDecisionRequest;
 import com.decentdecor.workdesk.dto.task.TaskBatchApprovalRequest;
+import com.decentdecor.workdesk.dto.task.TaskBatchDeleteRequest;
 import com.decentdecor.workdesk.dto.task.TaskBatchRequest;
 import com.decentdecor.workdesk.dto.task.TaskFilter;
 import com.decentdecor.workdesk.dto.task.TaskRequest;
@@ -345,6 +346,26 @@ public class TaskService {
         Task t = visibleTask(id, me, true);
         requireCanEdit(t, me);
         tasks.delete(t);
+    }
+
+    /**
+     * POST /api/tasks/batch/delete. All or nothing: every task is checked first,
+     * so one task the caller may not delete leaves all of them in place.
+     */
+    @Transactional
+    public void deleteBatch(CurrentUser user, TaskBatchDeleteRequest request) {
+        List<Long> taskIds = request.taskIds();
+        if (new HashSet<>(taskIds).size() != taskIds.size()) {
+            throw new BadRequestException("Choose each task only once");
+        }
+        Employee me = people.me(user);
+        List<Task> toDelete = new ArrayList<>();
+        for (Long id : taskIds) {
+            Task t = visibleTask(id, me, true);
+            requireCanEdit(t, me);
+            toDelete.add(t);
+        }
+        tasks.deleteAll(toDelete);
     }
 
     private void requireCanEdit(Task t, Employee me) {

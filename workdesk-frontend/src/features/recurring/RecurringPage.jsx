@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { employeeService, recurringService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 import { DAYS, PRIORITIES, PRIORITY_LABEL, dayLabel, fmtDate, isoDay } from '@/utils/format.js';
@@ -154,9 +154,28 @@ export default function Recurring() {
   const [editing, setEditing] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [personId, setPersonId] = useState('');
 
   const load = () => recurringService.list().then(setList).catch((e) => setError(e.message));
   useEffect(() => { load(); employeeService.directory().then(setEmployees).catch(() => {}); }, []);
+
+  // everyone who has a repeating task, including people no longer active
+  const people = useMemo(() => {
+    const byId = new Map();
+    (list || []).forEach((t) => t.assignee && byId.set(t.assignee.id, t.assignee));
+    return [...byId.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [list]);
+
+  const shown = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (list || []).filter((t) => {
+      if (personId && String(t.assignee?.id) !== personId) return false;
+      const text = [t.title, t.description, t.assignee?.fullName, t.createdBy?.fullName, PRIORITY_LABEL[t.priority], t.frequency]
+        .filter(Boolean).join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [list, query, personId]);
 
   const act = async (fn, okText) => {
     setError(''); setMessage('');
@@ -176,12 +195,22 @@ export default function Recurring() {
       {error && <p className="error">{error}</p>}
       {list === null ? <p className="muted">Loading…</p> : list.length === 0 ? (
         <p className="empty">No schedules yet. Add a task that repeats every day, week, or month.</p>
-      ) : (
+      ) : (<>
+        <div className="filters">
+          <input type="search" placeholder="Search repeating tasks" aria-label="Search repeating tasks"
+            value={query} onChange={(e) => setQuery(e.target.value)} />
+          <select value={personId} onChange={(e) => setPersonId(e.target.value)} aria-label="Employee">
+            <option value="">All employees</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+          </select>
+          <span className="muted">{shown.length} of {list.length} shown</span>
+        </div>
+        {shown.length === 0 ? <p className="empty">No repeating tasks match these filters.</p> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Task</th><th>Assigned to</th><th>Schedule</th><th>Created up to</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              {list.map((t) => (
+              {shown.map((t) => (
                 <tr key={t.id} className={t.active ? '' : 'inactive'}>
                   <td><strong>{t.title}</strong><small className="block muted">{PRIORITY_LABEL[t.priority]} priority</small></td>
                   <td>{t.assignee.fullName}{t.selfOwned && <small className="block muted">set up by employee</small>}</td>
@@ -203,7 +232,8 @@ export default function Recurring() {
             </tbody>
           </table>
         </div>
-      )}
+        )}
+      </>)}
       {editing && (
         <TemplateForm template={editing.id ? editing : null} employees={employees}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />

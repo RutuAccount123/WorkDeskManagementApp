@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { recurringService, taskService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 import { dayLabel, fmtDate } from '@/utils/format.js';
@@ -20,13 +20,16 @@ function scheduleLabel(task) {
  * Repeating tasks: the ones you do, and the ones you set up for others.
  * Employees only see them; an admin stops, starts again or deletes them.
  * To have one stopped, an employee raises a ticket to an admin (on the nearest open copy of it).
+ * searchable: show a search box (and a person filter when the tasks are for more than one person).
  */
-export default function RepeatingTaskList({ refreshKey, onChanged, employeeId }) {
+export default function RepeatingTaskList({ refreshKey, onChanged, employeeId, searchable = false }) {
   const { user, isAdmin } = useAuth() || {};
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [asking, setAsking] = useState(null);   // { template, copy }
+  const [query, setQuery] = useState('');
+  const [personId, setPersonId] = useState('');
 
   const load = () => recurringService.list()
     .then((tasks) => setList(employeeId == null ? tasks : tasks.filter((task) =>
@@ -55,6 +58,23 @@ export default function RepeatingTaskList({ refreshKey, onChanged, employeeId })
     }
   };
 
+  const people = useMemo(() => {
+    const byId = new Map();
+    (list || []).forEach((t) => t.assignee && byId.set(t.assignee.id, t.assignee));
+    return [...byId.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [list]);
+
+  const shown = useMemo(() => {
+    if (!searchable) return list || [];
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (list || []).filter((t) => {
+      if (personId && String(t.assignee?.id) !== personId) return false;
+      const text = [t.title, t.description, t.assignee?.fullName, t.createdBy?.fullName, t.frequency]
+        .filter(Boolean).join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [list, query, personId, searchable]);
+
   if (list === null) return null;
 
   return (
@@ -63,11 +83,25 @@ export default function RepeatingTaskList({ refreshKey, onChanged, employeeId })
       {error && <p className="error">{error}</p>}
       {message && <p className="success" role="status">{message}</p>}
       {!isAdmin && list.length > 0 && <p className="muted small">Only an admin can stop or change a repeating task. Use “Ask admin to stop” to raise a ticket.</p>}
+      {searchable && list.length > 0 && (
+        <div className="filters">
+          <input type="search" placeholder="Search repeating tasks" aria-label="Search repeating tasks"
+            value={query} onChange={(e) => setQuery(e.target.value)} />
+          {people.length > 1 && (
+            <select value={personId} onChange={(e) => setPersonId(e.target.value)} aria-label="Employee">
+              <option value="">All people</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+            </select>
+          )}
+        </div>
+      )}
       {list.length === 0 ? (
         <p className="muted">No repeating tasks yet.</p>
+      ) : shown.length === 0 ? (
+        <p className="muted">No repeating tasks match your search.</p>
       ) : (
         <ul className="repeat-list">
-          {list.map((t) => (
+          {shown.map((t) => (
             <li key={t.id} className={t.active ? '' : 'paused'}>
               <span className={`repeat-badge ${t.frequency === 'DAILY' ? 'rb-daily' : 'rb-weekly'}`}>
                 {{ DAILY: 'Daily', WEEKLY: 'Weekly', MONTHLY: 'Monthly', YEARLY: 'Yearly' }[t.frequency] || 'Repeats'}

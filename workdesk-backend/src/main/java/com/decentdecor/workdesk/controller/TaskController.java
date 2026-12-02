@@ -7,6 +7,7 @@ import com.decentdecor.workdesk.dto.task.CommentRequest;
 import com.decentdecor.workdesk.dto.task.LeaveDecisionRequest;
 import com.decentdecor.workdesk.dto.task.StatusRequest;
 import com.decentdecor.workdesk.dto.task.TaskBatchApprovalRequest;
+import com.decentdecor.workdesk.dto.task.TaskBatchDeleteRequest;
 import com.decentdecor.workdesk.dto.task.TaskBatchRequest;
 import com.decentdecor.workdesk.dto.task.TaskFilter;
 import com.decentdecor.workdesk.dto.task.TaskRequest;
@@ -74,6 +75,14 @@ public class TaskController {
     public ResponseEntity<List<TaskResponse>> approveBatch(@AuthenticationPrincipal CurrentUser me,
                                                            @Valid @RequestBody TaskBatchApprovalRequest request) {
         return ResponseEntity.ok(taskService.approveBatch(me, request));
+    }
+
+    /** Delete several tasks at once (all or nothing). Same people as single delete. */
+    @PostMapping("/batch/delete")
+    public ResponseEntity<Void> deleteBatch(@AuthenticationPrincipal CurrentUser me,
+                                            @Valid @RequestBody TaskBatchDeleteRequest request) {
+        taskService.deleteBatch(me, request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")
