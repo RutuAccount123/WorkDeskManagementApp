@@ -8,6 +8,7 @@ export const ADMIN_NAV = [
       { to: '/my-dashboard', label: 'My Profile', short: 'Profile', icon: 'calendar' },
       { to: '/tasks', label: 'Tasks', icon: 'tasks' },
       { to: '/tickets', label: 'Tickets', icon: 'ticket' },
+      { to: '/my-policies', label: 'My policies', short: 'My cover', icon: 'policy' },
     ],
   },
   {
@@ -18,6 +19,7 @@ export const ADMIN_NAV = [
       { to: '/recurring', label: 'Repeating tasks', short: 'Repeat', icon: 'repeat' },
       { to: '/holidays', label: 'Holidays', icon: 'holiday' },
       { to: '/instruments', label: 'Instruments', short: 'Tools', icon: 'instrument' },
+      { to: '/policies', label: 'Policies', icon: 'policy' },
     ],
   },
   {
@@ -36,6 +38,7 @@ export const EMPLOYEE_NAV = [
       { to: '/recurring', label: 'Repeating tasks', short: 'Repeat', icon: 'repeat' },
       { to: '/workflows', label: 'Workflows (FMS)', short: 'FMS', icon: 'flow' },
       { to: '/reports', label: 'My summary', short: 'Summary', icon: 'reports' },
+      { to: '/my-policies', label: 'My policies', short: 'Policies', icon: 'policy' },
     ],
   },
   {
@@ -57,6 +60,7 @@ export const DEPARTMENT_ADMIN_NAV = [
       { to: '/tickets', label: 'Tickets', icon: 'ticket' },
       { to: '/employees', label: 'Employees', short: 'People', icon: 'people' },
       { to: '/reports', label: 'Reports', icon: 'reports' },
+      { to: '/my-policies', label: 'My policies', short: 'My cover', icon: 'policy' },
     ],
   },
   {
@@ -74,6 +78,8 @@ export const DEPARTMENT_ADMIN_NAV = [
 export const PAGE_TITLES = [
   [/^\/employees\/\d+/, 'Employee profile'],
   [/^\/tasks\/\d+/, 'Task'],
+  [/^\/policies\/\d+/, 'Policy'],
+  [/^\/my-policies\/\d+/, 'My policy'],
   [/^\/workflows\/new/, 'New FMS'],
   [/^\/workflows\/\d+\/edit/, 'Edit FMS'],
   [/^\/workflows\/\d+/, 'FMS sheet'],

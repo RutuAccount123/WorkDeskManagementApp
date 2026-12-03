@@ -48,12 +48,16 @@ public class SecurityConfig {
                 // shareable FMS form links: the secret token in the URL is the permission
                 .requestMatchers(HttpMethod.GET, "/api/public/forms/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/public/forms/*").permitAll()
+                // policy share links: anyone with the link can see the checklist and send a request
+                .requestMatchers(HttpMethod.GET, "/api/public/policies/*").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/public/policies/*").permitAll()
                 // admin only
                 .requestMatchers("/api/employees", "/api/employees/**").hasRole("ADMIN")
                 .requestMatchers("/api/reports/team", "/api/reports/employees", "/api/reports/employees.csv").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/holidays").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/holidays/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/holidays/**").hasRole("ADMIN")
+                .requestMatchers("/api/policies", "/api/policies/**").hasRole("ADMIN")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().denyAll())
             .exceptionHandling(e -> e

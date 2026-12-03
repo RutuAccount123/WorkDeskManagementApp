@@ -24,6 +24,7 @@ export default function NotificationPanel({ onClose, onChange }) {
     }
     onClose();
     if (n.taskId) navigate(`/tasks/${n.taskId}`);
+    else if (n.type === 'POLICY_REQUEST') navigate(/Requests tab/.test(n.message) ? '/policies' : '/my-policies?tab=requests');
   };
 
   const readAll = async () => {

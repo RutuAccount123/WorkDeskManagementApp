@@ -143,6 +143,59 @@ function rng(seed) {
   };
 }
 
+/** How to claim: the example guide on the sample group health policy (same as the server's). */
+const CLAIM_EXAMPLE = {
+  steps: [
+    'Inform the insurer / TPA within 24 hours of an emergency admission, or 48 hours before a planned admission. Call the helpline on the health card.',
+    'Cashless: go to a network hospital, show the health card and a photo ID at the TPA / insurance desk. The hospital sends the pre-authorisation form.',
+    'Wait for the approval from the TPA. The hospital bills the insurer directly; pay only items that are not covered.',
+    'Reimbursement (non-network hospital): pay the bills, collect every original document at discharge.',
+    'Fill the claim form, sign it and attach all the documents below. Send it to the TPA within 30 days of discharge.',
+    'Track the claim with the claim number. The money is paid to the bank account given in the claim form.',
+  ],
+  documents: [
+    'Claim form, filled and signed', 'Health card / policy copy', 'Photo ID of the patient (Aadhaar / PAN)', 'Discharge summary',
+    'Final hospital bill with itemised breakup and payment receipts',
+    'All investigation reports (lab, X-ray, scans) and pharmacy bills with prescriptions', "Doctor's first consultation note",
+    'Cancelled cheque or bank details (for reimbursement)', 'FIR / MLC copy (only for accident cases)',
+  ],
+  benefits: [
+    'Hospital bills covered up to Rs. 5,00,000 a year for the family', 'Cashless treatment at network hospitals',
+    'Pre-hospitalisation (30 days) and post-hospitalisation (60 days) expenses',
+    'Day-care procedures and ambulance charges up to Rs. 2,000', 'Maternity cover up to Rs. 50,000',
+  ],
+  whenToUse: [
+    'Planned surgery or hospital admission of 24 hours or more', 'Emergency admission after an accident or sudden illness',
+    'Day-care procedures (e.g. cataract, dialysis) that need less than 24 hours', 'Not for routine OPD visits, glasses or cosmetic treatment',
+  ],
+};
+
+/** Policies tab: sample policies (dummy data), one of each card colour. Dates are relative to today. */
+export const samplePolicies = () => {
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const at = '2026-04-01T04:30:00.000Z';
+  const co = 'Decent Decor Pvt Ltd';
+  return [
+    ['Group Health Insurance (sample)', 'GHI/2026/000123', 'Pune - Shivajinagar', '2026-04-01', '2027-03-31', 125000, 25, 5000000, 'Office Admin', 'Active'],
+    ['Fire & Burglary Insurance (demo)', 'FBI/2026/004512', 'Pune - Kharadi', day(-200), day(165), 48000, null, 20000000, 'Office Admin', 'Active'],
+    ['Vehicle Insurance - Tata Ace (demo)', 'VEH/MH12/88421', 'Pune - Wakad', day(-350), day(15), 18500, 2, 650000, 'Transport Head', 'Active'],
+    ['Workmen Compensation (demo)', 'WC/2026/11873', 'Mumbai - Andheri', day(-340), day(25), 92000, 60, 15000000, 'HR Manager', 'Active'],
+    ['Contractor All Risk - Site A (demo)', 'CAR/2025/00977', 'Pune - Hinjewadi', day(-400), day(-35), 65000, null, 30000000, 'Project Head', 'Expired'],
+    ['Office Equipment Insurance (demo)', 'OEI/2025/30211', 'Pune - Shivajinagar', day(-300), day(65), 12000, null, 1500000, 'Office Admin', 'Cancelled'],
+    ['Personal Accident - Site Staff (demo)', 'PA/2026/55102', 'Pune - Baner', day(-30), day(335), 36000, 40, 4000000, 'HR Manager', 'Renewed'],
+    ['Marine Transit Cover (demo)', 'MTC/OPEN/2207', 'Mumbai - Fort', null, null, 21000, null, 2500000, 'Purchase Head', 'Active'],
+  ].map(([policyName, policyNumber, branch, startDate, endDate, annualAmount, peopleCount, sumInsured, holderName, status], i) => ({
+    id: i + 1, policyName, policyNumber, branch, startDate, endDate, annualAmount, peopleCount, sumInsured,
+    holderCompany: co, holderName, status, reminderEmails: [], criteria: [], joinToken: null,
+    claimSteps: i === 0 ? CLAIM_EXAMPLE.steps : [], claimDocuments: i === 0 ? CLAIM_EXAMPLE.documents : [], claimPdfName: null,
+    memberColumns: i === 0 ? ['Employee code', 'Phone', 'Note'] : ['Phone', 'Note'],
+    eligibilityNote: i === 0 ? 'Applicable after 3 months of joining (permanent employees, spouse and 2 children).' : '',
+    benefits: i === 0 ? CLAIM_EXAMPLE.benefits.join('\n') : '',
+    whenToUse: i === 0 ? CLAIM_EXAMPLE.whenToUse.join('\n') : '',
+    createdAt: at, updatedAt: at,
+  }));
+};
+
 export function buildSeed() {
   const now = Date.now();
   const iso = (ms) => new Date(ms).toISOString();
@@ -311,6 +364,9 @@ export function buildSeed() {
   return {
     employees, tasks, activity, recurring, notifications, holidays, digests: {}, tickets: [], leaves: [],
     instruments, instrumentUses, instrumentRepairs,
+    policies: samplePolicies(),
+    // Priya (EMP-101) is on the sample group health policy, so she sees it in My policies
+    policyMembers: [{ id: 1, policyId: 1, fullName: 'Priya Sharma', fields: { 'Employee code': 'EMP-101', Note: 'Self' }, joinRequestId: null, addedBy: 'System Admin', addedAt: '2026-04-01T04:30:00.000Z' }],
     workflows, workflowRuns: [], demoWorkflowProgress: true, demoWorkflowHistory: true,
     // answers used for today's sample run of "Daily purchase cycle"
     demoFormData: { f1: 'Coca-Cola Pirangut', f2: '18 mm BWP plywood', f3: 120, f4: '', f5: true },

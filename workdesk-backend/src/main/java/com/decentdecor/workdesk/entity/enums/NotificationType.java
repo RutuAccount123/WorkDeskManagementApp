@@ -16,5 +16,7 @@ public enum NotificationType {
     WORKFLOW_DONE,
     TICKET_RAISED,
     TICKET_RESOLVED,
-    LEAVE_ADDED
+    LEAVE_ADDED,
+    /** A policy's eligibility checklist to fill (My policies -> Requests). */
+    POLICY_REQUEST
 }

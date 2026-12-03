@@ -1195,4 +1195,182 @@ class BusinessRulesIntegrationTest {
         }
         assertThat(inUse).isEqualTo(1);
     }
+
+    // ================================================================ policies: share link, join requests, members
+
+    @Test
+    void policyShareLinkRequestsBecomeMembersAfterAdminAccepts() throws Exception {
+        JsonNode policy = ok(admin, post("/api/policies"), map("policyName", "Group Health " + UUID.randomUUID()));
+        long id = policy.get("id").asLong();
+        ok(admin, put("/api/policies/" + id + "/criteria"), map("criteria", java.util.List.of(
+                map("text", "Permanent employee", "needsDocument", false),
+                map("text", "Age proof", "needsDocument", true),
+                map("text", " ", "needsDocument", false))));   // empty points are dropped
+        String token = ok(admin, post("/api/policies/" + id + "/share-link"), null).get("joinToken").asText();
+
+        // anyone with the link sees the name and checklist only, without signing in
+        JsonNode open = read(mvc.perform(get("/api/public/policies/" + token)).andExpect(status().isOk()).andReturn());
+        assertThat(open.get("criteria")).hasSize(2);
+        assertThat(open.has("sumInsured")).isFalse();
+
+        String pdf = java.util.Base64.getEncoder().encodeToString("%PDF-1.4 test".getBytes());
+        String notPdf = java.util.Base64.getEncoder().encodeToString("hello".getBytes());
+        java.util.function.Function<Object, ResultActions> send = body -> {
+            try {
+                return mvc.perform(post("/api/public/policies/" + token).contentType(MediaType.APPLICATION_JSON).content(json(body)));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        send.apply(map("fullName", "Ravi", "phone", "+91 98765 43210", "confirmed", java.util.List.of(true, false),
+                "documents", java.util.List.of())).andExpect(status().isBadRequest());           // every point must be confirmed
+        send.apply(map("fullName", "Ravi", "phone", "+91 98765 43210", "confirmed", java.util.List.of(true, true),
+                "documents", java.util.List.of())).andExpect(status().isBadRequest());           // the PDF is missing
+        send.apply(map("fullName", "Ravi", "phone", "+91 98765 43210", "confirmed", java.util.List.of(true, true),
+                "documents", java.util.List.of(map("criterionIndex", 1, "fileName", "age.pdf", "data", notPdf))))
+                .andExpect(status().isBadRequest());                                             // only PDFs
+        send.apply(map("fullName", "Ravi", "phone", "+91 98765 43210", "confirmed", java.util.List.of(true, true),
+                "documents", java.util.List.of(map("criterionIndex", 1, "fileName", "age.pdf", "data", pdf))))
+                .andExpect(status().isCreated());
+
+        JsonNode req = ok(admin, get("/api/policies/" + id + "/requests"), null).get(0);
+        assertThat(req.get("status").asText()).isEqualTo("PENDING");
+        long docId = req.get("documents").get(0).get("id").asLong();
+        assertThat(ok(admin, get("/api/policies/" + id + "/requests/" + req.get("id").asLong() + "/documents/" + docId), null)
+                .get("data").asText()).isEqualTo(pdf);
+
+        JsonNode member = ok(admin, post("/api/policies/" + id + "/requests/" + req.get("id").asLong() + "/accept"), null);
+        assertThat(member.get("fullName").asText()).isEqualTo("Ravi");
+        call(admin, post("/api/policies/" + id + "/requests/" + req.get("id").asLong() + "/accept"), null).andExpect(status().isBadRequest());
+
+        // columns: rename Note -> Relation, add Date of birth; Ravi's phone (from the request) is kept under Phone
+        assertThat(member.get("fields").get("Phone").asText()).isEqualTo("+91 98765 43210");
+        JsonNode cols = ok(admin, put("/api/policies/" + id + "/member-columns"), map("columns", java.util.List.of(
+                map("name", "Phone", "was", "Phone"), map("name", "Relation", "was", "Note"), map("name", "Date of birth", "was", null))));
+        assertThat(cols.get("memberColumns").toString()).isEqualTo("[\"Phone\",\"Relation\",\"Date of birth\"]");
+        call(admin, put("/api/policies/" + id + "/member-columns"), map("columns", java.util.List.of(
+                map("name", "Name", "was", null)))).andExpect(status().isBadRequest());
+        ok(admin, post("/api/policies/" + id + "/members/import"), map("members", java.util.List.of(
+                map("fullName", "Asha", "fields", map("relation", "Spouse", "Date of birth", "12-05-1990")), map("fullName", "Kiran"))));
+        call(admin, post("/api/policies/" + id + "/members/import"), map("members", java.util.List.of(
+                map("fullName", "X", "fields", map("Blood group", "O+"))))).andExpect(status().isBadRequest());
+        JsonNode all = ok(admin, get("/api/policies/" + id + "/members"), null);
+        assertThat(all).hasSize(3);
+        assertThat(all.get(0).get("fields").get("Relation").asText()).isEqualTo("Spouse");   // Asha, matched case-insensitively
+        long asha = all.get(0).get("id").asLong();
+        assertThat(ok(admin, put("/api/policies/" + id + "/members/" + asha), map("fullName", "Asha Rao",
+                "fields", map("Relation", "Wife"))).get("fields").get("Relation").asText()).isEqualTo("Wife");
+
+        // turning the link off closes it; employees cannot see policy requests
+        ok(admin, delete("/api/policies/" + id + "/share-link"), null);
+        mvc.perform(get("/api/public/policies/" + token)).andExpect(status().isNotFound());
+        call(person("Policy Peeker").token(), get("/api/policies/" + id + "/requests"), null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void policyClaimGuideKeepsStepsDocumentsAndOnlyAPdf() throws Exception {
+        long id = ok(admin, post("/api/policies"), map("policyName", "Fire " + UUID.randomUUID())).get("id").asLong();
+        JsonNode p = ok(admin, put("/api/policies/" + id + "/claim-guide"), map(
+                "steps", java.util.List.of("Inform the insurer", " ", "Send the claim form"),
+                "documents", java.util.List.of("Claim form", "FIR copy")));
+        assertThat(p.get("claimSteps")).hasSize(2);
+        assertThat(p.get("claimDocuments").get(1).asText()).isEqualTo("FIR copy");
+        assertThat(p.get("claimPdfName").isNull()).isTrue();
+
+        String pdf = java.util.Base64.getEncoder().encodeToString("%PDF-1.7 claim".getBytes());
+        call(admin, put("/api/policies/" + id + "/claim-guide/pdf"), map("fileName", "claim.docx",
+                "data", java.util.Base64.getEncoder().encodeToString("PK..".getBytes()))).andExpect(status().isBadRequest());
+        assertThat(ok(admin, put("/api/policies/" + id + "/claim-guide/pdf"), map("fileName", "claim.pdf", "data", pdf))
+                .get("claimPdfName").asText()).isEqualTo("claim.pdf");
+        assertThat(ok(admin, get("/api/policies/" + id + "/claim-guide/pdf"), null).get("data").asText()).isEqualTo(pdf);
+        ok(admin, delete("/api/policies/" + id + "/claim-guide/pdf"), null);
+        call(admin, get("/api/policies/" + id + "/claim-guide/pdf"), null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void employeesSeeOnlyPoliciesWhereTheirNameAndEmployeeCodeAreMembers() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 6);
+        String email = "neha." + tag + "@company.com";
+        ok(admin, post("/api/employees"), map("fullName", "Neha Joshi", "email", email, "password", "Start@1234",
+                "role", "EMPLOYEE", "department", "Purchase", "employeeCode", "EMP-" + tag));
+        String neha = login(email, "Start@1234");
+        String other = person("Someone Else").token();
+
+        long id = ok(admin, post("/api/policies"), map("policyName", "GMC " + tag, "endDate", LocalDate.now(OFFICE).plusDays(200).toString(),
+                "eligibilityNote", "Applicable after 3 months of joining", "benefits", "Cashless at network hospitals\nUp to Rs. 5,00,000",
+                "whenToUse", "Hospital admission")).get("id").asLong();
+        ok(admin, put("/api/policies/" + id + "/member-columns"), map("columns", java.util.List.of(map("name", "Employee code", "was", null))));
+        ok(admin, put("/api/policies/" + id + "/claim-guide"), map("steps", java.util.List.of("Call the TPA"), "documents", java.util.List.of("Claim form")));
+        long expired = ok(admin, post("/api/policies"), map("policyName", "Old " + tag, "endDate", LocalDate.now(OFFICE).minusDays(1).toString())).get("id").asLong();
+        ok(admin, put("/api/policies/" + expired + "/member-columns"), map("columns", java.util.List.of(map("name", "Emp Code", "was", null))));
+
+        // the right name with a wrong code does not count
+        ok(admin, post("/api/policies/" + id + "/members"), map("fullName", "Neha Joshi", "fields", map("Employee code", "EMP-other")));
+        assertThat(ok(neha, get("/api/my-policies"), null)).isEmpty();
+        // name (any capitals) + code (spaces ignored) match; an expired policy is not shown
+        ok(admin, post("/api/policies/" + id + "/members"), map("fullName", "neha joshi", "fields", map("Employee code", "emp-" + tag + " ")));
+        ok(admin, post("/api/policies/" + expired + "/members"), map("fullName", "Neha Joshi", "fields", map("Emp Code", "EMP-" + tag)));
+
+        JsonNode mine = ok(neha, get("/api/my-policies"), null);
+        assertThat(mine).hasSize(1);
+        assertThat(mine.get(0).get("eligibilityNote").asText()).isEqualTo("Applicable after 3 months of joining");
+        assertThat(mine.get(0).get("benefits")).hasSize(2);
+        assertThat(mine.get(0).has("sumInsured")).isFalse();
+        assertThat(ok(neha, get("/api/my-policies/" + id), null).get("claimSteps").get(0).asText()).isEqualTo("Call the TPA");
+        call(neha, get("/api/my-policies/" + expired), null).andExpect(status().isNotFound());
+        call(neha, get("/api/policies/" + id), null).andExpect(status().isForbidden());   // not the admin pages
+        assertThat(ok(other, get("/api/my-policies"), null)).isEmpty();
+        call(other, get("/api/my-policies/" + id), null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void policyEligibilitySentInsideWorkDeskIsAnsweredByTheEmployeeAndAcceptedWithTheirCode() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 6);
+        String email = "ravi." + tag + "@company.com";
+        long raviId = ok(admin, post("/api/employees"), map("fullName", "Ravi Kale", "email", email, "password", "Start@1234",
+                "role", "EMPLOYEE", "department", "Purchase", "employeeCode", "EC-" + tag, "phone", "9811122233")).get("id").asLong();
+        String ravi = login(email, "Start@1234");
+
+        long id = ok(admin, post("/api/policies"), map("policyName", "GPA " + tag)).get("id").asLong();
+        ok(admin, put("/api/policies/" + id + "/criteria"), map("criteria", java.util.List.of(
+                map("text", "Permanent employee", "needsDocument", false), map("text", "ID proof", "needsDocument", true))));
+        String due = LocalDate.now(OFFICE).plusDays(7).toString();
+        call(admin, post("/api/policies/" + id + "/invites"), map("employeeIds", java.util.List.of(raviId),
+                "dueDate", LocalDate.now(OFFICE).minusDays(1).toString())).andExpect(status().isBadRequest());   // not in the past
+        assertThat(ok(admin, post("/api/policies/" + id + "/invites"), map("employeeIds", java.util.List.of(raviId, raviId), "dueDate", due))).hasSize(1);
+        assertThat(ok(admin, post("/api/policies/" + id + "/invites"), map("employeeIds", java.util.List.of(raviId), "dueDate", due))).isEmpty();   // already waiting
+        assertThat(lastNote(ravi).get("message").asText()).contains("GPA " + tag).contains("My policies");
+
+        // the employee sees it with the reply-by date and the checklist, and answers it
+        JsonNode mine = ok(ravi, get("/api/my-policies/requests"), null).get(0);
+        assertThat(mine.get("dueDate").asText()).isEqualTo(due);
+        assertThat(mine.get("criteria")).hasSize(2);
+        long inviteId = mine.get("id").asLong();
+        String pdf = java.util.Base64.getEncoder().encodeToString("%PDF-1.4 id".getBytes());
+        call(ravi, post("/api/my-policies/requests/" + inviteId), map("confirmed", java.util.List.of(true, true),
+                "documents", java.util.List.of())).andExpect(status().isBadRequest());                   // the PDF is missing
+        ok(ravi, post("/api/my-policies/requests/" + inviteId), map("confirmed", java.util.List.of(true, true),
+                "documents", java.util.List.of(map("criterionIndex", 1, "fileName", "id.pdf", "data", pdf))));
+        call(ravi, post("/api/my-policies/requests/" + inviteId), map("confirmed", java.util.List.of(true, true),
+                "documents", java.util.List.of())).andExpect(status().isBadRequest());                   // only once
+        call(person("Nosy").token(), post("/api/my-policies/requests/" + inviteId), map("confirmed", java.util.List.of(true, true)))
+                .andExpect(status().isNotFound());                                                       // not theirs
+
+        // it waits in the policy's Requests tab; accepting adds them with their employee code -> My policies
+        JsonNode req = ok(admin, get("/api/policies/" + id + "/requests"), null).get(0);
+        assertThat(req.get("fromEmployee").asText()).isEqualTo("Ravi Kale (EC-" + tag + ")");
+        assertThat(req.get("phone").asText()).isEqualTo("9811122233");                                   // from the profile
+        assertThat(ok(admin, get("/api/policies/" + id + "/invites"), null).get(0).get("status").asText()).isEqualTo("SUBMITTED");
+        JsonNode member = ok(admin, post("/api/policies/" + id + "/requests/" + req.get("id").asLong() + "/accept"), null);
+        assertThat(member.get("fields").get("Employee code").asText()).isEqualTo("EC-" + tag);
+        assertThat(ok(ravi, get("/api/my-policies"), null).get(0).get("policyName").asText()).isEqualTo("GPA " + tag);
+        assertThat(lastNote(ravi).get("message").asText()).contains("You were added");
+
+        // an admin can take back one nobody answered
+        long other = ok(admin, post("/api/employees"), map("fullName", "Late Person", "email", "late." + tag + "@company.com",
+                "password", "Start@1234", "role", "EMPLOYEE", "department", "Purchase")).get("id").asLong();
+        long otherInvite = ok(admin, post("/api/policies/" + id + "/invites"), map("employeeIds", java.util.List.of(other))).get(0).get("id").asLong();
+        assertThat(ok(admin, delete("/api/policies/" + id + "/invites/" + otherInvite), null).get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(ok(login("late." + tag + "@company.com", "Start@1234"), get("/api/my-policies/requests"), null)).isEmpty();
+    }
 }

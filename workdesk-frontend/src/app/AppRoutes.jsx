@@ -11,6 +11,9 @@ import EmployeeDetailPage from '@/features/employees/EmployeeDetailPage.jsx';
 import RecurringPage from '@/features/recurring/RecurringPage.jsx';
 import HolidaysPage from '@/features/holidays/HolidaysPage.jsx';
 import InstrumentsPage from '@/features/instruments/InstrumentsPage.jsx';
+import PoliciesPage from '@/features/policies/PoliciesPage.jsx';
+import PolicyDetailPage from '@/features/policies/PolicyDetailPage.jsx';
+import MyPoliciesPage, { MyPolicyDetailPage } from '@/features/policies/MyPoliciesPage.jsx';
 import WorkflowsPage from '@/features/workflows/WorkflowsPage.jsx';
 import WorkflowEditorPage from '@/features/workflows/WorkflowEditorPage.jsx';
 import WorkflowSheetPage from '@/features/workflows/WorkflowSheetPage.jsx';
@@ -21,7 +24,7 @@ import MyRepeatingPage from '@/features/recurring/MyRepeatingPage.jsx';
 
 /** Every screen in the app, and who can open it. */
 export default function AppRoutes() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, isFullAdmin, loading } = useAuth();
   if (loading) return <div className="boot">Loading…</div>;
   if (!user) return <LoginPage />;
 
@@ -43,11 +46,16 @@ export default function AppRoutes() {
         <Route path="workflows/:id" element={<WorkflowSheetPage />} />
         <Route path="workflows/:id/edit" element={<WorkflowEditorPage />} />
         <Route path="account" element={<AccountPage />} />
+        {/* everyone: the policies they are a member of */}
+        <Route path="my-policies" element={<MyPoliciesPage />} />
+        <Route path="my-policies/:id" element={<MyPolicyDetailPage />} />
 
         {/* admin only */}
         {isAdmin && <Route path="employees" element={<EmployeesPage />} />}
         {isAdmin && <Route path="employees/:id" element={<EmployeeDetailPage />} />}
         {isAdmin && <Route path="recurring" element={<RecurringPage />} />}
+        {isFullAdmin && <Route path="policies" element={<PoliciesPage />} />}
+        {isFullAdmin && <Route path="policies/:id" element={<PolicyDetailPage />} />}
         {/* employees: see their repeating tasks; stopping one is asked for with a ticket */}
         {!isAdmin && <Route path="recurring" element={<MyRepeatingPage />} />}
 

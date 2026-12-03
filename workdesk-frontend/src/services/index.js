@@ -13,3 +13,4 @@ export { publicFormService, formLinkUrl } from './publicFormService.js';
 export { ticketService } from './ticketService.js';
 export { leaveService } from './leaveService.js';
 export { instrumentService } from './instrumentService.js';
+export { policyService, publicPolicyService, policyLinkUrl, myPolicyService } from './policyService.js';

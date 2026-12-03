@@ -37,6 +37,21 @@ spring:
   jackson:
     default-property-inclusion: always
 
+  # Email (policy reminders). Leave WD_MAIL_HOST empty to switch email off; reminders still show in the app.
+  # Gmail example: WD_MAIL_HOST=smtp.gmail.com, WD_MAIL_PORT=587, WD_MAIL_USERNAME=you@gmail.com,
+  # WD_MAIL_PASSWORD=<an app password from your Google account>.
+  mail:
+    host: ${WD_MAIL_HOST:}
+    port: ${WD_MAIL_PORT:587}
+    username: ${WD_MAIL_USERNAME:}
+    password: ${WD_MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${WD_MAIL_AUTH:true}
+      mail.smtp.starttls.enable: ${WD_MAIL_STARTTLS:true}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 15000
+      mail.smtp.writetimeout: 15000
+
 server:
   port: ${PORT:8082}
   error:
@@ -49,6 +64,10 @@ server:
     max-http-form-post-size: 1MB
 
 management:
+  health:
+    # the health check must not depend on the mail server
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -58,6 +77,9 @@ management:
       show-details: never
 
 wd:
+  mail:
+    # sender address of reminder emails; empty = WD_MAIL_USERNAME
+    from: ${WD_MAIL_FROM:}
   # "today", working days and deadlines are counted in this time zone
   timezone: Asia/Kolkata
   # First start only: the first admin account. REQUIRED when the database has no admin yet.

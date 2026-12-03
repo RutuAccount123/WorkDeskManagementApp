@@ -6,7 +6,7 @@
 //  Account page puts everything back.
 // ============================================================
 
-import { buildSeed } from './data.js';
+import { buildSeed, samplePolicies } from './data.js';
 
 const STORE_KEY = 'ewms_mock_db_v7';
 const AHEAD_DAYS = 7; // repeating tasks are created this many days ahead so they show in Week / Month views
@@ -236,6 +236,49 @@ function log(taskId, actorId, action, fromStatus, toStatus, comment) {
   db.activity.push(a);
   return a;
 }
+/** A join request with the same checks as the server (all points confirmed, PDFs only, a PDF where needed). Saved. */
+function buildPolicyRequest(p, body, employee = null) {
+  const criteria = p.criteria || [];
+  if (!body.fullName?.trim()) throw bad('Write your full name');
+  if (!/^[+0-9 ()-]{6,30}$/.test((body.phone || '').trim())) throw bad('Write a valid phone number');
+  const confirmed = body.confirmed || [];
+  if (confirmed.length !== criteria.length || confirmed.some((c) => c !== true)) throw bad('Please confirm every point to apply');
+  const docs = body.documents || [];
+  for (const d of docs) {
+    if (!(d.criterionIndex >= 0 && d.criterionIndex < criteria.length)) throw bad('A file is for a point that does not exist');
+    if (!atob(d.data || '').startsWith('%PDF-')) throw bad(`"${d.fileName}" is not a PDF. Only PDF files can be sent`);
+  }
+  const missing = criteria.findIndex((c, i) => c.needsDocument && !docs.some((d) => d.criterionIndex === i));
+  if (missing >= 0) throw bad(`Attach the PDF for: ${criteria[missing].text}`);
+  db.policyRequests ||= [];
+  db.policyDocs ||= [];
+  const r = {
+    id: nextId(db.policyRequests), policyId: p.id, fullName: body.fullName.trim(), phone: body.phone.trim(),
+    criteria: criteria.map((c) => ({ ...c, confirmed: true })), status: 'PENDING', rejectReason: '',
+    submittedAt: nowIso(), decidedAt: null, decidedBy: null, employeeId: employee?.id || null,
+    fromEmployee: employee ? `${employee.fullName}${employee.employeeCode ? ` (${employee.employeeCode})` : ''}` : null,
+  };
+  db.policyRequests.push(r);
+  docs.forEach((d) => db.policyDocs.push({
+    id: nextId(db.policyDocs), requestId: r.id, criterionIndex: d.criterionIndex, fileName: d.fileName,
+    contentType: 'application/pdf', sizeBytes: Math.floor((d.data.length * 3) / 4), data: d.data,
+  }));
+  return r;
+}
+
+/** A policy request sent to an employee, as the server shows it. withCriteria: the employee's own list. */
+function policyInviteOut(i, withCriteria) {
+  const p = db.policies.find((x) => x.id === i.policyId) || {};
+  const e = db.employees.find((x) => x.id === i.employeeId) || {};
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return {
+    id: i.id, policyId: i.policyId, policyName: p.policyName, employeeId: e.id, employeeName: e.fullName, employeeCode: e.employeeCode,
+    dueDate: i.dueDate, overdue: i.status === 'PENDING' && !!i.dueDate && new Date(`${i.dueDate}T00:00`) < today, status: i.status,
+    sentBy: db.employees.find((x) => x.id === i.sentById)?.fullName, sentAt: i.sentAt, requestId: i.requestId,
+    criteria: withCriteria ? (p.criteria || []) : [],
+  };
+}
+
 function notify(recipientId, taskId, type, message) {
   const r = empById(recipientId);
   if (!r || !r.active) return;
@@ -855,6 +898,15 @@ function route(method, path, query, body, me) {
     const e = db.employees.find((x) => x.email.toLowerCase() === String(body.email).trim().toLowerCase());
     if (!e || !e.active || e.password !== body.password) throw new HttpError(401, 'Invalid email or password');
     return { token: `mock-${e.id}`, expiresInSeconds: 43200, user: empOut(e) };
+  }
+
+  // ----- policy share links (/p/:token): no sign-in, the token is the permission
+  if (seg[0] === 'public' && seg[1] === 'policies' && seg[2] && !seg[3]) {
+    const p = (db.policies || []).find((x) => x.joinToken && x.joinToken === decodeURIComponent(seg[2]));
+    if (!p) throw notFound('Link');
+    const criteria = p.criteria || [];
+    if (method === 'GET') return { policyName: p.policyName, criteria };
+    if (method === 'POST') { buildPolicyRequest(p, body); return null; }
   }
 
   // ----- shareable FMS form links: no sign-in, the token is the permission
@@ -1709,6 +1761,316 @@ function route(method, path, query, body, me) {
   }
 
   // ----- office holidays: everyone can see, admin can change
+  // ----- my policies: the policies the signed-in person is on (name + employee code), same rule as the server
+  if (seg[0] === 'my-policies') {
+    const meE = db.employees.find((e) => e.id === me.id);
+    const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+    const codeCol = /^(emp(loyee)?\.?\s*(code|id|no\.?|number))$/i;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const inForce = (p) => !['cancelled', 'expired'].includes((p.status || '').toLowerCase())
+      && (!p.endDate || new Date(`${p.endDate}T00:00`) >= today);
+    const code = norm(meE?.employeeCode);
+    const mineIds = new Set(code ? (db.policyMembers || [])
+      .filter((m) => m.fullName.trim().toLowerCase() === (meE?.fullName || '').trim().toLowerCase()
+        && Object.entries(m.fields || {}).some(([k, v]) => codeCol.test(k.trim()) && norm(v) === code))
+      .map((m) => m.policyId) : []);
+    const lines = (t) => String(t || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const out = (p) => ({
+      id: p.id, policyName: p.policyName, policyNumber: p.policyNumber, startDate: p.startDate, endDate: p.endDate,
+      eligibilityNote: p.eligibilityNote || '', benefits: lines(p.benefits), whenToUse: lines(p.whenToUse),
+      claimSteps: p.claimSteps || [], claimDocuments: p.claimDocuments || [], hasClaimPdf: !!p.claimPdfName,
+    });
+    if (seg[1] === 'requests') {
+      db.policyInvites ||= [];
+      if (!seg[2]) {
+        return db.policyInvites.filter((i) => i.employeeId === me.id && i.status !== 'CANCELLED')
+          .sort((a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1) || b.id - a.id).map((i) => policyInviteOut(i, true));
+      }
+      const inv = db.policyInvites.find((i) => i.id === Number(seg[2]) && i.employeeId === me.id);
+      if (!inv) throw notFound('Request');
+      if (inv.status !== 'PENDING') throw bad(inv.status === 'SUBMITTED' ? 'You already sent this' : 'This request was taken back');
+      const pol = db.policies.find((x) => x.id === inv.policyId);
+      const r = buildPolicyRequest(pol, { ...body, fullName: meE.fullName, phone: (body.phone || '').trim() || meE.phone }, meE);
+      Object.assign(inv, { status: 'SUBMITTED', requestId: r.id });
+      notify(inv.sentById, null, 'POLICY_REQUEST', `${meE.fullName} sent the eligibility for “${pol.policyName}”: check it in the policy's Requests tab`);
+      return policyInviteOut(inv, true);
+    }
+    const mine = (db.policies || []).filter((p) => mineIds.has(p.id) && inForce(p));
+    if (!seg[1]) return mine.sort((a, b) => (a.endDate || '9999').localeCompare(b.endDate || '9999') || a.id - b.id).map(out);
+    const p = mine.find((x) => x.id === id);
+    if (!p) throw notFound('Policy');
+    if (seg[2] === 'claim-pdf') {
+      if (!p.claimPdfData) throw notFound('Claim PDF');
+      return { id: p.id, fileName: p.claimPdfName, contentType: 'application/pdf', data: p.claimPdfData };
+    }
+    return out(p);
+  }
+
+  // ----- policies tab: company insurance policies. Admins only; not linked to anything else (same as the server).
+  if (seg[0] === 'policies') {
+    db.policies ||= samplePolicies();   // demo data saved before policies existed
+    needAdmin();   // main admins only, not department admins
+    db.policyReminders ||= [];
+    db.policySettings ||= { daysBefore: [30, 15, 8], onExpiry: true, emails: '' };
+    const emailList = (textOrList, label) => {
+      const parts = (Array.isArray(textOrList) ? textOrList : String(textOrList || '').split(/[,;\s]+/))
+        .map((e) => e.trim().toLowerCase()).filter(Boolean);
+      const badOne = parts.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+      if (badOne) throw bad(`${label}: "${badOne}" is not an email address`);
+      return [...new Set(parts)];
+    };
+    // same rules as the server: once per end date, only the closest reminder, not for cancelled / undated policies.
+    // Mock mode has no mail server, so emails are never sent here.
+    const runReminders = () => {
+      const st = db.policySettings;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const fmt = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      for (const p of db.policies) {
+        if (!p.endDate || (p.status || '').toLowerCase() === 'cancelled') continue;
+        if (p.remindedEndDate !== p.endDate) Object.assign(p, { remindedEndDate: p.endDate, remindedDays: null, expiredNotified: false });
+        const left = Math.round((new Date(`${p.endDate}T00:00`) - today) / 86400000);
+        const add = (kind, daysBefore, message) => db.policyReminders.push({
+          id: nextId(db.policyReminders), policyId: p.id, kind, daysBefore, dueDate: p.endDate, message,
+          emailStatus: 'NOT_SET_UP', emailTo: [...new Set([...emailList(st.emails, 'Emails'), ...(p.reminderEmails || [])])],
+          emailError: '', createdAt: nowIso(), readAt: null,
+        });
+        const num = p.policyNumber ? ` (${p.policyNumber})` : '';
+        if (left < 0) {
+          if (st.onExpiry && !p.expiredNotified) { add('EXPIRED', null, `“${p.policyName}”${num} expired on ${fmt(p.endDate)}.`); p.expiredNotified = true; }
+          continue;
+        }
+        const closest = st.daysBefore.filter((d) => left <= d).sort((a, b) => a - b)[0];
+        if (closest != null && (p.remindedDays == null || closest < p.remindedDays)) {
+          const when = left === 0 ? 'today' : left === 1 ? 'tomorrow' : `in ${left} days`;
+          add('BEFORE', closest, `“${p.policyName}”${num} is due on ${fmt(p.endDate)} (${when}).`);
+          p.remindedDays = closest;
+        }
+      }
+    };
+    const reminderOut = (r) => ({
+      ...r, policyName: db.policies.find((x) => x.id === r.policyId)?.policyName || '', read: !!r.readAt,
+    });
+    if (seg[1] === 'reminders') {
+      runReminders();
+      if (seg[2] === 'unread-count') return { count: db.policyReminders.filter((r) => !r.readAt).length };
+      if (seg[2] === 'read' && method === 'POST') { db.policyReminders.forEach((r) => { r.readAt ||= nowIso(); }); return null; }
+      const only = query.get('policyId');
+      return db.policyReminders.filter((r) => !only || r.policyId === Number(only))
+        .sort((a, b) => b.id - a.id).map(reminderOut);
+    }
+    if (seg[1] === 'reminder-settings') {
+      if (seg[2] === 'test-email') throw bad('The test email was not sent: Email is not set up on the server');
+      if (method === 'PUT') {
+        const days = [...new Set(body.daysBefore || [])];
+        if (days.some((d) => !Number.isInteger(d) || d < 1 || d > 365)) throw bad('Reminder days must be between 1 and 365');
+        db.policySettings = { daysBefore: days.sort((a, b) => b - a), onExpiry: !!body.onExpiry, emails: emailList(body.emails, 'Emails').join(', ') };
+        runReminders();
+      }
+      return { ...db.policySettings, emailReady: false };
+    }
+    const clean = (b, where = '') => {
+      if (!b.policyName?.trim()) throw bad(`${where}Write the policy name`);
+      for (const [k, label] of [['startDate', 'start date'], ['endDate', 'end date']]) {
+        if (b[k] && !/^\d{4}-\d{2}-\d{2}$/.test(b[k])) throw bad(`${where}Invalid ${label}: ${b[k]}`);
+      }
+      if (b.startDate && b.endDate && b.endDate < b.startDate) throw bad(`${where}The end date must be on or after the start date`);
+      for (const k of ['annualAmount', 'peopleCount', 'sumInsured']) {
+        if (b[k] != null && b[k] !== '' && Number(b[k]) < 0) throw bad(`${where}Amounts cannot be negative`);
+      }
+      const text = (v) => (v || '').trim();
+      const num = (v) => (v == null || v === '' ? null : Number(v));
+      return {
+        policyName: b.policyName.trim(), policyNumber: text(b.policyNumber), branch: text(b.branch),
+        startDate: b.startDate || null, endDate: b.endDate || null,
+        annualAmount: num(b.annualAmount), peopleCount: num(b.peopleCount), sumInsured: num(b.sumInsured),
+        holderCompany: text(b.holderCompany), holderName: text(b.holderName), status: text(b.status),
+        reminderEmails: emailList(b.reminderEmails, `${where}Reminder emails`),
+        ...(b.eligibilityNote != null && { eligibilityNote: String(b.eligibilityNote).trim() }),
+        ...(b.benefits != null && { benefits: String(b.benefits).trim() }),
+        ...(b.whenToUse != null && { whenToUse: String(b.whenToUse).trim() }),
+      };
+    };
+    const add = (c) => {
+      const p = { id: nextId(db.policies), criteria: [], joinToken: null, claimSteps: [], claimDocuments: [], claimPdfName: null, memberColumns: ['Phone', 'Note'], eligibilityNote: '', benefits: '', whenToUse: '', ...c, createdAt: nowIso(), updatedAt: nowIso() };
+      db.policies.push(p);
+      return p;
+    };
+    // ----- one policy's checklist, share link, requests and members
+    if (id && seg[2]) {
+      const p = db.policies.find((x) => x.id === id);
+      if (!p) throw notFound('Policy');
+      db.policyRequests ||= []; db.policyDocs ||= []; db.policyMembers ||= [];
+      const meName = db.employees.find((e) => e.id === me.id)?.fullName || 'Admin';
+      const reqOut = (r) => ({
+        ...r, decidedBy: r.decidedBy,
+        documents: db.policyDocs.filter((d) => d.requestId === r.id).map(({ data, requestId, ...d }) => d),
+      });
+      const memberOut = (m) => ({ ...m, fields: { ...m.fields } });
+      p.memberColumns ||= ['Phone', 'Note'];
+      const colOf = (key, where) => {
+        const c = p.memberColumns.find((x) => x.toLowerCase() === String(key).trim().toLowerCase());
+        if (!c) throw bad(`${where}This policy has no column "${key}"`);
+        return c;
+      };
+      const fieldsOf = (input, where) => Object.fromEntries(Object.entries(input || {})
+        .map(([k, v]) => [colOf(k, where), String(v ?? '').trim()]).filter(([, v]) => v));
+      const addMember = (b, where = '', joinRequestId = null) => {
+        if (!b.fullName?.trim()) throw bad(`${where}Write the member's name`);
+        return {
+          id: 0, policyId: id, fullName: b.fullName.trim(), fields: fieldsOf(b.fields, where),
+          joinRequestId, addedBy: meName, addedAt: nowIso(),
+        };
+      };
+      const save = (m) => { m.id = nextId(db.policyMembers); db.policyMembers.push(m); return memberOut(m); };
+      if (seg[2] === 'claim-guide') {
+        const clean = (list) => (list || []).map((x) => String(x || '').trim()).filter(Boolean);
+        if (!seg[3] && method === 'PUT') {
+          Object.assign(p, { claimSteps: clean(body.steps), claimDocuments: clean(body.documents), updatedAt: nowIso() });
+          return p;
+        }
+        if (seg[3] === 'pdf') {
+          if (method === 'PUT') {
+            if (!atob(body.data || '').startsWith('%PDF-')) throw bad(`"${body.fileName}" is not a PDF. Only PDF files can be sent`);
+            Object.assign(p, { claimPdfName: body.fileName.trim(), claimPdfData: body.data, updatedAt: nowIso() });
+            return p;
+          }
+          if (method === 'DELETE') { Object.assign(p, { claimPdfName: null, claimPdfData: null, updatedAt: nowIso() }); return p; }
+          if (!p.claimPdfData) throw notFound('Claim PDF');
+          return { id: p.id, fileName: p.claimPdfName, contentType: 'application/pdf', data: p.claimPdfData };
+        }
+      }
+      if (seg[2] === 'criteria' && method === 'PUT') {
+        p.criteria = (body.criteria || []).map((c) => ({ text: (c.text || '').trim(), needsDocument: !!c.needsDocument })).filter((c) => c.text);
+        if (p.criteria.length > 30) throw bad('A policy can have up to 30 points');
+        p.updatedAt = nowIso();
+        return p;
+      }
+      if (seg[2] === 'share-link') {
+        p.joinToken = method === 'DELETE' ? null : Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 56)]).join('');
+        p.updatedAt = nowIso();
+        return p;
+      }
+      if (seg[2] === 'requests') {
+        const r = seg[3] && db.policyRequests.find((x) => x.id === Number(seg[3]) && x.policyId === id);
+        if (!seg[3]) return db.policyRequests.filter((x) => x.policyId === id).sort((a, b) => b.id - a.id).map(reqOut);
+        if (!r) throw notFound('Request');
+        if (seg[4] === 'documents') {
+          const d = db.policyDocs.find((x) => x.id === Number(seg[5]) && x.requestId === r.id);
+          if (!d) throw notFound('Document');
+          return { id: d.id, fileName: d.fileName, contentType: d.contentType, data: d.data };
+        }
+        if (r.status !== 'PENDING') throw bad(`This request was already ${r.status.toLowerCase()}`);
+        Object.assign(r, { decidedAt: nowIso(), decidedBy: meName });
+        if (seg[4] === 'accept') {
+          r.status = 'ACCEPTED';
+          const fields = {};
+          const putCol = (name, value, test) => {
+            if (!value) return;
+            let col = p.memberColumns.find((c) => (test ? test.test(c.trim()) : c.toLowerCase() === name.toLowerCase()));
+            if (!col) { p.memberColumns = [name, ...p.memberColumns]; col = name; }
+            fields[col] = value;
+          };
+          putCol('Phone', r.phone);
+          const emp = r.employeeId && db.employees.find((e) => e.id === r.employeeId);
+          if (emp) {
+            putCol('Employee code', emp.employeeCode, /^(emp(loyee)?\.?\s*(code|id|no\.?|number))$/i);
+            notify(emp.id, null, 'POLICY_REQUEST', `You were added to the policy “${p.policyName}” (see My policies)`);
+          }
+          return save(addMember({ fullName: emp ? emp.fullName : r.fullName, fields }, '', r.id));
+        }
+        if (seg[4] === 'reject') {
+          r.status = 'REJECTED'; r.rejectReason = (body?.reason || '').trim();
+          if (r.employeeId) notify(r.employeeId, null, 'POLICY_REQUEST', `Your request for the policy “${p.policyName}” was not accepted${r.rejectReason ? `: ${r.rejectReason}` : ''}`);
+          return reqOut(r);
+        }
+      }
+      if (seg[2] === 'invites') {
+        db.policyInvites ||= [];
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        if (!seg[3] && method === 'POST') {
+          if (!body.employeeIds?.length) throw bad('Choose at least one employee');
+          if (body.dueDate && new Date(`${body.dueDate}T00:00`) < today) throw bad('The reply-by date cannot be in the past');
+          const sent = [];
+          for (const eid of [...new Set(body.employeeIds)]) {
+            const e = db.employees.find((x) => x.id === eid && x.active !== false);
+            if (!e) throw bad('Choose active employees only');
+            if (db.policyInvites.some((i) => i.policyId === id && i.employeeId === eid && i.status === 'PENDING')) continue;
+            const inv = { id: nextId(db.policyInvites), policyId: id, employeeId: eid, dueDate: body.dueDate || null, status: 'PENDING', sentById: me.id, sentAt: nowIso(), requestId: null };
+            db.policyInvites.push(inv);
+            const d = inv.dueDate;
+            notify(eid, null, 'POLICY_REQUEST', `Policy: please fill the eligibility for “${p.policyName}”${d ? ` by ${new Date(`${d}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''} (My policies → Requests)`);
+            sent.push(policyInviteOut(inv, false));
+          }
+          return sent;
+        }
+        if (!seg[3]) return db.policyInvites.filter((i) => i.policyId === id).sort((a, b) => b.id - a.id).map((i) => policyInviteOut(i, false));
+        const inv = db.policyInvites.find((i) => i.id === Number(seg[3]) && i.policyId === id);
+        if (!inv) throw notFound('Request');
+        if (inv.status !== 'PENDING') throw bad('Only a request still waiting can be taken back');
+        inv.status = 'CANCELLED';
+        return policyInviteOut(inv, false);
+      }
+      if (seg[2] === 'member-columns' && method === 'PUT') {
+        const names = [];
+        const renames = [];
+        for (const c of body.columns || []) {
+          const name = String(c.name || '').trim().replace(/\s+/g, ' ');
+          if (!name) throw bad('Give every column a name');
+          if (/^(full )?name$/i.test(name)) throw bad('Name is always a column; choose another name');
+          if (names.some((n) => n.toLowerCase() === name.toLowerCase())) throw bad(`Two columns are called "${name}"`);
+          names.push(name);
+          if (c.was && c.was !== name) renames.push([c.was, name]);
+        }
+        db.policyMembers.filter((m) => m.policyId === id).forEach((m) => {
+          const moved = {};
+          renames.forEach(([from, to]) => { if (from in m.fields) { moved[to] = m.fields[from]; delete m.fields[from]; } });
+          Object.assign(m.fields, moved);
+        });
+        Object.assign(p, { memberColumns: names, updatedAt: nowIso() });
+        return p;
+      }
+      if (seg[2] === 'members') {
+        if (!seg[3] && method === 'GET') {
+          return db.policyMembers.filter((m) => m.policyId === id).sort((a, b) => a.fullName.localeCompare(b.fullName) || a.id - b.id).map(memberOut);
+        }
+        if (!seg[3] && method === 'POST') return save(addMember(body));
+        if (seg[3] === 'import') {
+          if (!body.members?.length) throw bad('There are no members to add');
+          return body.members.map((b, i) => addMember(b, `Row ${i + 1}: `)).map(save);
+        }
+        const m = db.policyMembers.find((x) => x.id === Number(seg[3]) && x.policyId === id);
+        if (!m) throw notFound('Member');
+        if (method === 'PUT') {
+          const changed = addMember(body);
+          const kept = Object.fromEntries(Object.entries(m.fields).filter(([k]) => !p.memberColumns.includes(k)));
+          Object.assign(m, { fullName: changed.fullName, fields: { ...kept, ...changed.fields } });
+          return memberOut(m);
+        }
+        db.policyMembers = db.policyMembers.filter((x) => x !== m);
+        return null;
+      }
+    }
+    db.policies.forEach((x) => { x.claimSteps ||= []; x.claimDocuments ||= []; x.criteria ||= []; x.memberColumns ||= ['Phone', 'Note']; x.eligibilityNote ??= ''; x.benefits ??= ''; x.whenToUse ??= ''; });   // demo data saved before these existed
+    if (!seg[1] && method === 'GET') return [...db.policies].sort((a, b) => a.id - b.id);
+    if (!seg[1] && method === 'POST') { const p = add(clean(body)); runReminders(); return p; }
+    if (seg[1] === 'import' && method === 'POST') {
+      const list = body.policies || [];
+      if (!list.length) throw bad('There are no policies to add');
+      const added = list.map((b, i) => clean(b, `Row ${i + 1}: `)).map(add);
+      runReminders();
+      return added;
+    }
+    const p = db.policies.find((x) => x.id === id);
+    if (!p) throw notFound('Policy');
+    if (method === 'PUT') { Object.assign(p, clean(body), { updatedAt: nowIso() }); runReminders(); return p; }
+    if (method === 'DELETE') {
+      db.policies = db.policies.filter((x) => x.id !== id);
+      db.policyReminders = db.policyReminders.filter((r) => r.policyId !== id);
+      return null;
+    }
+    return p;
+  }
+
   if (seg[0] === 'holidays') {
     db.holidays ||= [];
     if (!id && method === 'GET') {

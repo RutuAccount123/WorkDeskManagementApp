@@ -1,5 +1,6 @@
 package com.decentdecor.workdesk.scheduler;
 
+import com.decentdecor.workdesk.service.PolicyReminderService;
 import com.decentdecor.workdesk.service.SchedulerService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,9 +17,11 @@ import org.springframework.stereotype.Component;
 public class SchedulerJobs {
     private static final Logger log = LoggerFactory.getLogger(SchedulerJobs.class);
     private final SchedulerService scheduler;
+    private final PolicyReminderService policyReminders;
 
-    public SchedulerJobs(SchedulerService scheduler) {
+    public SchedulerJobs(SchedulerService scheduler, PolicyReminderService policyReminders) {
         this.scheduler = scheduler;
+        this.policyReminders = policyReminders;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -33,6 +36,12 @@ public class SchedulerJobs {
             log.info("Scheduler: {} daily/weekly copies, {} FMS runs started, {} reminders", r.recurringCopies(), r.workflowRuns(), r.reminders());
         } catch (RuntimeException e) {
             log.error("Scheduler run failed", e);
+        }
+        try {
+            int sent = policyReminders.runReminders();
+            if (sent > 0) log.info("Scheduler: {} policy reminders", sent);
+        } catch (RuntimeException e) {
+            log.error("Policy reminders failed", e);
         }
     }
 }
