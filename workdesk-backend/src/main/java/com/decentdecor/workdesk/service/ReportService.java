@@ -225,7 +225,7 @@ public class ReportService {
                     .filter(t -> t.getStatus() == TaskStatus.COMPLETED && between(t.getCompletedAt(), a, b)).toList();
             long onTime = completed.stream().filter(PerformanceCalculator::onTime).count();
             OptionalDouble avg = completed.stream()
-                    .mapToDouble(t -> Duration.between(t.getCreatedAt(), t.getCompletedAt()).toMinutes() / 60.0).average();
+                    .mapToDouble(t -> Duration.between(t.getCreatedAt(), t.finishedAt()).toMinutes() / 60.0).average();
             rows.add(new EmployeeSummaryRow(
                     e.getId(), e.getFullName(), e.getDepartment(),
                     count(mine, t -> between(t.getCreatedAt(), a, b)),

@@ -14,7 +14,7 @@ export const ACTION_TEXT = {
 
 /**
  * Which buttons to show, based on the viewer's part in the task:
- *   assignee → start / submit (or close it themselves when no review is needed)
+ *   assignee → start / mark done (no review: it is done; with a reviewer: it goes to review, done once approved)
  *   reviewer → approve / send back
  *   assigner → cancel / restore
  *   admin    → everything
@@ -38,8 +38,9 @@ export function actionsFor(task, user, isAdmin) {
         add('COMPLETED', task.workflow && !last ? 'Mark done & start next step' : 'Mark done', 'primary');
       }
       if (s === 'COMPLETED' && !task.workflow) add('IN_PROGRESS', 'Not done yet'); // a finished workflow step has already passed on
-    } else if (s === 'IN_PROGRESS') {
-      add('SUBMITTED', `Submit to ${isReviewer ? 'review' : task.reviewer.fullName.split(' ')[0]}`, 'primary');
+    } else if (['TODO', 'IN_PROGRESS', 'REOPENED'].includes(s)) {
+      // needs review: "Mark done" sends it to the reviewer; it is done only once they approve it
+      add('SUBMITTED', `Mark done (review by ${isReviewer ? 'you' : task.reviewer.fullName.split(' ')[0]})`, 'primary');
     }
   }
   if (isReviewer || isAdmin) {
@@ -49,7 +50,11 @@ export function actionsFor(task, user, isAdmin) {
     }
     if (s === 'COMPLETED' && !(mine && noReview)) add('REOPENED', 'Reopen', 'ghost', { needsComment: true });
   }
-  if (isAdmin && ['TODO', 'IN_PROGRESS', 'REOPENED'].includes(s)) add('COMPLETED', 'Mark done');
+  if (isAdmin && ['TODO', 'IN_PROGRESS', 'REOPENED'].includes(s)) {
+    // admins too: a task that needs review goes to review, unless they are its reviewer (their mark is the approval)
+    if (noReview || isReviewer) add('COMPLETED', 'Mark done');
+    else add('SUBMITTED', `Mark done (review by ${task.reviewer.fullName.split(' ')[0]})`);
+  }
   // Cancelling a workflow step stops the whole chain, so only its owner or an admin can do that.
   if (isAssigner || isAdmin || (mine && noReview && !task.workflow)) {
     if (['TODO', 'IN_PROGRESS', 'SUBMITTED', 'REOPENED'].includes(s)) add('CANCELLED', 'Cancel task', 'danger-ghost');
@@ -68,7 +73,9 @@ export function yourTurn(task, user, run) {
       : `Last step of “${task.workflow.name}”. Marking it done completes today’s workflow.`;
   }
   if (task.assignee.id === user.id && ['TODO', 'IN_PROGRESS', 'REOPENED'].includes(s)) {
-    return task.reviewer ? `Your task. When finished, submit it to ${task.reviewer.id === user.id ? 'yourself' : task.reviewer.fullName} for review.` : 'Your task. Mark it done when finished.';
+    return task.reviewer
+      ? `Your task. When finished, mark it done: it goes to ${task.reviewer.id === user.id ? 'you' : task.reviewer.fullName} for review and is done once approved.`
+      : 'Your task. Mark it done when finished.';
   }
   if (task.reviewer?.id === user.id && s === 'SUBMITTED') return `${task.assignee.fullName} has submitted this. Please approve it or send it back.`;
   if (task.createdBy?.id === user.id && task.assignee.id !== user.id) return `You assigned this to ${task.assignee.fullName}.`;

@@ -52,6 +52,22 @@ class PerformanceCalculatorTest {
     }
 
     @Test
+    void reviewedWorkIsJudgedByWhenItWasMarkedDoneNotWhenApproved() {
+        Task approvedLate = done(1, "2026-10-05T12:00:00Z", "2026-10-07T10:00:00Z");   // reviewer approved 2 days later
+        approvedLate.setSubmittedAt(Instant.parse("2026-10-05T11:00:00Z"));            // marked done before the due time
+        assertEquals(true, PerformanceCalculator.onTime(approvedLate));
+
+        Task waiting = task(2, priya, admin, admin, TaskStatus.SUBMITTED);              // marked done, review pending
+        waiting.setDueAt(Instant.parse("2026-10-10T12:00:00Z"));
+        waiting.setSubmittedAt(Instant.parse("2026-10-10T11:00:00Z"));
+        assertEquals(false, waiting.isOverdue(now));
+
+        Performance p = PerformanceCalculator.of(List.of(approvedLate, waiting), priya.getId(), from, to, now);
+        assertEquals(1, p.completedOnTime());
+        assertEquals(0, p.overdue());
+    }
+
+    @Test
     void noWorkMeansNoScore() {
         Performance p = PerformanceCalculator.of(List.of(), priya.getId(), from, to, now);
         assertNull(p.score());

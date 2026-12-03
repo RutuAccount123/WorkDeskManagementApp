@@ -21,10 +21,10 @@ public final class TaskRules {
     private TaskRules() {
     }
 
-    /** The person doing the work: start, then submit for review. */
+    /** The person doing the work: start, and "Mark done" sends it for review (from To do too). */
     static final Map<TaskStatus, Set<TaskStatus>> ASSIGNEE = Map.of(
-            TODO, Set.of(IN_PROGRESS),
-            REOPENED, Set.of(IN_PROGRESS),
+            TODO, Set.of(IN_PROGRESS, SUBMITTED),
+            REOPENED, Set.of(IN_PROGRESS, SUBMITTED),
             IN_PROGRESS, Set.of(SUBMITTED));
 
     /** Own work with no reviewer: move it freely and close it yourself. */
@@ -50,10 +50,10 @@ public final class TaskRules {
 
     /** Admins. */
     static final Map<TaskStatus, Set<TaskStatus>> ADMIN = Map.of(
-            TODO, Set.of(IN_PROGRESS, COMPLETED, CANCELLED),
+            TODO, Set.of(IN_PROGRESS, SUBMITTED, COMPLETED, CANCELLED),
             IN_PROGRESS, Set.of(TODO, SUBMITTED, COMPLETED, CANCELLED),
             SUBMITTED, Set.of(COMPLETED, REOPENED, CANCELLED),
-            REOPENED, Set.of(IN_PROGRESS, COMPLETED, CANCELLED),
+            REOPENED, Set.of(IN_PROGRESS, SUBMITTED, COMPLETED, CANCELLED),
             COMPLETED, Set.of(REOPENED),
             CANCELLED, Set.of(TODO));
 
@@ -63,6 +63,9 @@ public final class TaskRules {
         Employee reviewer = t.effectiveReviewer();
         boolean isReviewer = reviewer != null && reviewer.getId().equals(me.getId());
         boolean isCreator = t.getCreatedBy().getId().equals(me.getId());
+        // a task that needs review is done only when it is approved: "Mark done" sends it for review first.
+        // Only the reviewer may close it without that step (their own approval).
+        if (to == COMPLETED && reviewer != null && from != SUBMITTED && !isReviewer) return false;
         return (mine && reviewer == null && allowed(SELF, from, to))
                 || (mine && allowed(ASSIGNEE, from, to))
                 || (isReviewer && allowed(REVIEWER, from, to))

@@ -55,7 +55,7 @@ public class SchedulerService {
         Instant now = time.now();
         Instant soon = now.plus(Duration.ofHours(24));
         int sent = sendDayReminders(now);
-        for (Task t : tasks.findNeedingReminder(TaskStatus.OPEN, now, soon)) {
+        for (Task t : tasks.findNeedingReminder(TaskStatus.WORKING, now, soon)) {
             if (t.isPending()) continue;   // waiting on a ticket: remind again after it is resolved
             if (t.isOnLeave()) continue;   // due on a leave day: the person decides when back
             if (t.getDueAt().isBefore(now)) {
@@ -83,7 +83,7 @@ public class SchedulerService {
     private int sendDayReminders(Instant now) {
         LocalDate today = time.today();
         int sent = 0;
-        for (Task t : tasks.findNeedingDayReminder(TaskStatus.OPEN, now, time.startOf(today.plusDays(2)), today)) {
+        for (Task t : tasks.findNeedingDayReminder(TaskStatus.WORKING, now, time.startOf(today.plusDays(2)), today)) {
             if (t.isPending() || t.isOnLeave()) continue;
             boolean important = t.getPriority() == Priority.HIGH || t.getPriority() == Priority.URGENT;
             boolean notStarted = t.getStatus() == TaskStatus.TODO || t.getStatus() == TaskStatus.REOPENED;

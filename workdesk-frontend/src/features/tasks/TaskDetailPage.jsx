@@ -252,7 +252,7 @@ export default function TaskDetailPage() {
 
           <section className={`panel ${isFlow ? 'workflow-action-card' : ''}`}>
             {isFlow && <h2 className="section-title">Update task</h2>}
-            {!isFlow && <StatusSteps status={task.status} />}
+            {!isFlow && <StatusSteps status={task.status} reviewer={task.reviewer} task={task} />}
             {isFlow && actions.length === 0 && <p className="muted">This workflow step is already complete.</p>}
             {/* order: note → proof files → Mark done / Submit (sent together, no extra page) */}
             {!isFlow && <form onSubmit={addComment} className="comment-box">
@@ -354,7 +354,14 @@ export default function TaskDetailPage() {
               <div><dt>Reviewed by</dt><dd>{task.reviewer ? (task.reviewer.id === user.id ? 'You' : task.reviewer.fullName) : 'No review needed'}</dd></div>
               <div><dt>Created</dt><dd>{fmtDateTime(task.createdAt)}</dd></div>
               {task.startedAt && <div><dt>Started</dt><dd>{fmtDateTime(task.startedAt)}</dd></div>}
-              {task.completedAt && <div><dt>Completed</dt><dd>{fmtDateTime(task.completedAt)}</dd></div>}
+              {task.submittedAt && task.reviewer && (
+                <div><dt>Marked done</dt><dd>{fmtDateTime(task.submittedAt)}
+                  {task.dueAt && (new Date(task.submittedAt) <= new Date(task.dueAt)
+                    ? <span className="muted"> (on time)</span>
+                    : <span className="text-overdue"> (after the due time)</span>)}</dd></div>
+              )}
+              {task.completedAt && <div><dt>{task.reviewer ? 'Approved' : 'Completed'}</dt><dd>{fmtDateTime(task.completedAt)}
+                {!task.reviewer && task.dueAt && new Date(task.completedAt) > new Date(task.dueAt) && <span className="text-overdue"> (after the due time)</span>}</dd></div>}
             </dl>
           </section>
 

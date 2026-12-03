@@ -13,7 +13,8 @@ const AHEAD_DAYS = 7; // repeating tasks are created this many days ahead so the
 const OPEN = ['TODO', 'IN_PROGRESS', 'SUBMITTED', 'REOPENED'];
 
 // Same workflow rules as backend TaskStatus.java
-const ASSIGNEE_MOVES = { TODO: ['IN_PROGRESS'], REOPENED: ['IN_PROGRESS'], IN_PROGRESS: ['SUBMITTED'] };
+// "Mark done" on a task that needs review sends it for review (from To do too)
+const ASSIGNEE_MOVES = { TODO: ['IN_PROGRESS', 'SUBMITTED'], REOPENED: ['IN_PROGRESS', 'SUBMITTED'], IN_PROGRESS: ['SUBMITTED'] };
 // Work an employee added for themselves: they can move it freely and close it without review.
 const SELF_MOVES = {
   TODO: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
@@ -29,10 +30,10 @@ const CREATOR_MOVES = {
   TODO: ['CANCELLED'], IN_PROGRESS: ['CANCELLED'], SUBMITTED: ['CANCELLED'], REOPENED: ['CANCELLED'], CANCELLED: ['TODO'],
 };
 const ADMIN_MOVES = {
-  TODO: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+  TODO: ['IN_PROGRESS', 'SUBMITTED', 'COMPLETED', 'CANCELLED'],
   IN_PROGRESS: ['TODO', 'SUBMITTED', 'COMPLETED', 'CANCELLED'],
   SUBMITTED: ['COMPLETED', 'REOPENED', 'CANCELLED'],
-  REOPENED: ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
+  REOPENED: ['IN_PROGRESS', 'SUBMITTED', 'COMPLETED', 'CANCELLED'],
   COMPLETED: ['REOPENED'],
   CANCELLED: ['TODO'],
 };
@@ -96,8 +97,10 @@ const involved = (t, me) => [t.assigneeId, t.createdById, reviewerOf(t)].include
 function isPending(t) {
   return OPEN.includes(t.status) && (db.tickets || []).some((k) => k.taskId === t.id && k.status === 'OPEN');
 }
+// not yet marked done: a task waiting for review is finished work, not overdue
+const WORKING = ['TODO', 'IN_PROGRESS', 'REOPENED'];
 function isOverdue(t) {
-  return OPEN.includes(t.status) && !isPending(t) && !isOnLeave(t) && t.dueAt && new Date(t.dueAt) < new Date()
+  return WORKING.includes(t.status) && !isPending(t) && !isOnLeave(t) && t.dueAt && new Date(t.dueAt) < new Date()
     && (t.estimatedHours == null || t.startedAt != null);
 }
 function taskOut(t, includeImage = false) {
@@ -326,7 +329,9 @@ const dayStart = (yyyyMmDd) => new Date(`${yyyyMmDd}T00:00`);
 const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
 const between = (iso, a, b) => iso && new Date(iso) >= a && new Date(iso) < b;
 const localDay = (d) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
-const onTime = (t) => !t.dueAt || new Date(t.completedAt) <= new Date(t.dueAt);
+// judged by when the person marked it done, not when the reviewer approved it
+const finishedAt = (t) => t.submittedAt || t.completedAt;
+const onTime = (t) => !t.dueAt || new Date(finishedAt(t)) <= new Date(t.dueAt);
 const round1 = (v) => Math.round(v * 10) / 10;
 
 /** The day a piece of work "belongs" to: its due date, or the day it was added if it has none. */
@@ -360,7 +365,7 @@ function performance(empId, from, to) {
   const done = list.filter((t) => t.status === 'COMPLETED');
   const ok = done.filter(onTime).length;
   const open = list.filter((t) => OPEN.includes(t.status));
-  const hours = done.map((t) => (new Date(t.completedAt) - new Date(t.createdAt)) / 3600e3).filter((h) => h >= 0);
+  const hours = done.map((t) => (new Date(finishedAt(t)) - new Date(t.createdAt)) / 3600e3).filter((h) => h >= 0);
   const completionRate = list.length ? done.length / list.length : null;
   const onTimeRate = done.length ? ok / done.length : null;
   const score = list.length ? Math.round(100 * (0.6 * completionRate + 0.4 * (onTimeRate ?? 0))) : null;
@@ -1244,11 +1249,13 @@ function route(method, path, query, body, me) {
       const mine = t.assigneeId === me.id;
       const reviewer = reviewerOf(t);
       const noReview = reviewer == null; // own work with no reviewer: the person can close it themselves
-      const allowed = (mine && noReview && SELF_MOVES[from]?.includes(to))
+      // a task that needs review is done only when approved; only the reviewer may close it without that step
+      const skipsReview = to === 'COMPLETED' && !noReview && from !== 'SUBMITTED' && reviewer !== me.id;
+      const allowed = !skipsReview && ((mine && noReview && SELF_MOVES[from]?.includes(to))
         || (mine && ASSIGNEE_MOVES[from]?.includes(to))
         || (reviewer === me.id && REVIEWER_MOVES[from]?.includes(to))
         || (t.createdById === me.id && CREATOR_MOVES[from]?.includes(to))
-        || (canManage(me, empById(t.assigneeId)) && ADMIN_MOVES[from]?.includes(to));
+        || (canManage(me, empById(t.assigneeId)) && ADMIN_MOVES[from]?.includes(to)));
       if (!allowed) throw forbidden(`You cannot move this task from ${from} to ${to}`);
       if (t.workflowRunId && to === 'CANCELLED' && !canManage(me, empById(t.assigneeId)) && t.createdById !== me.id) throw forbidden('Only the workflow owner can stop it');
       if (t.workflowRunId && t.workflowStep === 1 && ['IN_PROGRESS', 'COMPLETED'].includes(to)) {

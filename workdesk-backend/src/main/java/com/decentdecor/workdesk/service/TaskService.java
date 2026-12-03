@@ -397,7 +397,8 @@ public class TaskService {
         t.setStatus(to);
         t.setUpdatedAt(now);
         if (t.getEstimatedHours() != null
-                && (to == TaskStatus.IN_PROGRESS || (to == TaskStatus.COMPLETED && t.getStartedAt() == null))) {
+                && (to == TaskStatus.IN_PROGRESS
+                    || ((to == TaskStatus.COMPLETED || to == TaskStatus.SUBMITTED) && t.getStartedAt() == null))) {
             t.setStartedAt(now);
             t.setDueAt(deadline(t, now, t.getEstimatedHours()));
             t.setDueSoonReminded(false);
@@ -408,7 +409,7 @@ public class TaskService {
             t.setDueSoonReminded(false);
             t.setOverdueReminded(false);
             t.setDayRemindedOn(null);
-        } else if (to == TaskStatus.IN_PROGRESS && t.getStartedAt() == null) {
+        } else if ((to == TaskStatus.IN_PROGRESS || to == TaskStatus.SUBMITTED) && t.getStartedAt() == null) {
             t.setStartedAt(now);
         }
         if (to == TaskStatus.SUBMITTED) t.setSubmittedAt(now);

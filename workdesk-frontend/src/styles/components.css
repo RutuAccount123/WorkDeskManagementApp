@@ -122,16 +122,26 @@ a.stat:hover { text-decoration: none; border-color: var(--border-strong); box-sh
 .prio-urgent { background: var(--overdue-line); }
 .facts .prio { height: 12px; width: 10px; border-radius: 3px; }
 
-/* ---------- status steps ---------- */
-.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.step { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
-.step::before { content: ''; height: 6px; border-radius: 3px; background: var(--border); }
-.step.on::before { background: var(--primary); }
-.steps:has(.step:last-child.on) .step::before { background: var(--done-line); }
-.step.current { color: var(--text); font-weight: 700; }
-.steps.reopened .step.current::before { background: var(--back-line); }
-.steps.compact { width: 76px; gap: 3px; }
-.steps.compact .step::before { height: 5px; }
+/* ---------- status steps: a stepped line (To do → In progress → Done → Reviewed) ---------- */
+.status-line { list-style: none; margin: 0 0 16px; padding: 0; display: flex; }
+.sl-step { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 4px; font-size: var(--fs-xs); color: var(--muted); min-width: 0; }
+/* the line joining this step to the one before it */
+.sl-step + .sl-step::before { content: ''; position: absolute; top: 13px; right: 50%; width: 100%; height: 3px;
+  margin-right: 15px; background: var(--border); border-radius: 2px; z-index: 0; }
+.sl-step.sl-passed + .sl-step::before { background: var(--primary); }
+.sl-dot { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; background: var(--surface); border: 2px solid var(--border); color: var(--muted); }
+.sl-passed .sl-dot { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.sl-current .sl-dot { border-color: var(--primary); color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+.sl-current .sl-label { color: var(--text); font-weight: 700; }
+.sl-label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sl-note { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.sl-current .sl-note { color: var(--text); }
+.sl-back .sl-dot { border-color: var(--back-line); color: var(--back); box-shadow: 0 0 0 4px var(--back-bg); }
+.sl-back .sl-label { color: var(--back); }
+.status-line.all-done .sl-dot { background: var(--done-line); border-color: var(--done-line); color: #fff; }
+.status-line.all-done .sl-step + .sl-step::before { background: var(--done-line); }
 
 /* ---------- tables ---------- */
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }

@@ -43,7 +43,7 @@ public final class PerformanceCalculator {
         Integer score = list.isEmpty() ? null
                 : (int) Math.round(100 * (0.6 * completionRate + 0.4 * (onTimeRate == null ? 0 : onTimeRate)));
         OptionalDouble avg = done.stream()
-                .mapToDouble(t -> Duration.between(t.getCreatedAt(), t.getCompletedAt()).toMinutes() / 60.0)
+                .mapToDouble(t -> Duration.between(t.getCreatedAt(), t.finishedAt()).toMinutes() / 60.0)
                 .filter(h -> h >= 0)
                 .average();
         Double avgHours = avg.isPresent() ? avg.getAsDouble() : null;
@@ -54,8 +54,9 @@ public final class PerformanceCalculator {
                 score, rating(score), Texts.round1(avgHours));
     }
 
+    /** Done by the due time: judged by when the person marked it done, not when the reviewer approved it. */
     public static boolean onTime(Task t) {
-        return t.getDueAt() == null || !t.getCompletedAt().isAfter(t.getDueAt());
+        return t.getDueAt() == null || !t.finishedAt().isAfter(t.getDueAt());
     }
 
     public static String rating(Integer score) {

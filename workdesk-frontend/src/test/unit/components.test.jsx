@@ -20,13 +20,24 @@ describe('StatusChip', () => {
 });
 
 describe('StatusSteps', () => {
-  it('uses the same words as the chips', () => {
-    render(<StatusSteps status="IN_PROGRESS" />);
-    ['To do', 'In progress', 'Waiting for review', 'Done'].forEach((w) => expect(screen.getByText(w)).toBeInTheDocument());
-    expect(screen.getByRole('img')).toHaveAccessibleName('Status: In progress');
+  const rahul = { id: 9, fullName: 'Rahul Mehta' };
+  it('shows To do, In progress, Done and Reviewed when the task has a reviewer', () => {
+    render(<StatusSteps status="IN_PROGRESS" reviewer={rahul} />);
+    ['To do', 'In progress', 'Done', 'Reviewed'].forEach((w) => expect(screen.getByText(w)).toBeInTheDocument());
+    expect(screen.getByRole('list')).toHaveAccessibleName('Status: In progress');
+    expect(screen.getByText('In progress').closest('li')).toHaveAttribute('aria-current', 'step');
   });
-  it('shows Sent back on the first step when reopened', () => {
-    render(<StatusSteps status="REOPENED" />);
+  it('has no Reviewed step without a reviewer', () => {
+    render(<StatusSteps status="TODO" />);
+    expect(screen.queryByText('Reviewed')).not.toBeInTheDocument();
+  });
+  it('marks Done and waits on the reviewer after Mark done', () => {
+    render(<StatusSteps status="SUBMITTED" reviewer={rahul} task={{ submittedAt: '2026-10-05T11:00:00Z' }} />);
+    expect(screen.getByText('Waiting for Rahul')).toBeInTheDocument();
+    expect(screen.getByText('Reviewed').closest('li')).toHaveAttribute('aria-current', 'step');
+  });
+  it('shows Sent back on the second step when reopened', () => {
+    render(<StatusSteps status="REOPENED" reviewer={rahul} />);
     expect(screen.getByText('Sent back')).toBeInTheDocument();
   });
 });

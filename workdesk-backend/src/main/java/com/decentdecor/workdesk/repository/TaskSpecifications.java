@@ -71,7 +71,7 @@ public final class TaskSpecifications {
         return (root, query, cb) -> cb.equal(root.get("priority"), priority);
     }
 
-    /** Open and past its due time. */
+    /** Not yet marked done and past its due time (waiting for review is not overdue). */
     public static Specification<Task> overdue(Instant now) {
         return (root, query, cb) -> {
             // a task with an open ticket is pending, not overdue
@@ -79,7 +79,7 @@ public final class TaskSpecifications {
             Root<TaskTicket> k = openTicket.from(TaskTicket.class);
             openTicket.select(k.get("id")).where(cb.equal(k.get("task"), root), cb.equal(k.get("status"), TicketStatus.OPEN));
             return cb.and(
-                    root.get("status").in(TaskStatus.OPEN),
+                    root.get("status").in(TaskStatus.WORKING),
                     cb.isNotNull(root.get("dueAt")),
                     cb.lessThan(root.<Instant>get("dueAt"), now),
                     cb.not(cb.exists(openTicket)));

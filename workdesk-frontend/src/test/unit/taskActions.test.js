@@ -9,9 +9,11 @@ const base = (over) => ({ id: 9, title: 'X', status: 'TODO', assignee: priya, cr
 const labels = (task, user, isAdmin = false) => actionsFor(task, user, isAdmin).map((a) => a.label);
 
 describe('actionsFor: which buttons each person sees', () => {
-  it('assignee: start, then submit to the reviewer', () => {
-    expect(labels(base(), priya)).toEqual(['Start work']);
-    expect(labels(base({ status: 'IN_PROGRESS' }), priya)).toEqual(['Submit to System']);
+  it('assignee with a reviewer: mark done sends it for review (from To do too); not done until approved', () => {
+    expect(labels(base(), priya)).toEqual(['Start work', 'Mark done (review by System)']);
+    const acts = actionsFor(base({ status: 'IN_PROGRESS' }), priya, false);
+    expect(acts.map((a) => [a.label, a.to])).toEqual([['Mark done (review by System)', 'SUBMITTED']]);
+    expect(labels(base({ status: 'REOPENED' }), priya)).toContain('Mark done (review by System)');
     expect(labels(base({ status: 'SUBMITTED' }), priya)).toEqual([]);
   });
   it('reviewer: approve or send back (send back needs a note)', () => {
@@ -27,9 +29,13 @@ describe('actionsFor: which buttons each person sees', () => {
   it('assigner can cancel and restore', () => {
     expect(labels(base({ status: 'CANCELLED', reviewer: rahul, createdBy: rahul }), rahul)).toEqual(['Restore']);
   });
-  it('admin sees everything for an open task', () => {
-    expect(labels(base({ createdBy: rahul, reviewer: rahul, status: 'IN_PROGRESS' }), admin, true))
-      .toEqual(['Mark done', 'Cancel task']);
+  it('admin: mark done on a task that needs review sends it for review, unless the admin is its reviewer', () => {
+    const acts = actionsFor(base({ createdBy: rahul, reviewer: rahul, status: 'IN_PROGRESS' }), admin, true);
+    expect(acts.map((a) => [a.label, a.to])).toEqual([['Mark done (review by Rahul)', 'SUBMITTED'], ['Cancel task', 'CANCELLED']]);
+    // the admin reviews it: their mark is the approval
+    expect(actionsFor(base({ createdBy: rahul, reviewer: admin, status: 'IN_PROGRESS' }), admin, true).find((a) => a.label === 'Mark done').to).toBe('COMPLETED');
+    // no review needed: done straight away
+    expect(actionsFor(base({ createdBy: rahul, reviewer: null, status: 'IN_PROGRESS' }), admin, true).find((a) => a.label === 'Mark done').to).toBe('COMPLETED');
   });
   it('workflow step: mark done passes to next step', () => {
     const step = base({ createdBy: admin, reviewer: null, workflow: { step: 1, total: 3, name: 'Cycle' } });
@@ -41,7 +47,7 @@ describe('actionsFor: which buttons each person sees', () => {
 
 describe('yourTurn: one line about what to do', () => {
   it('assignee is told who reviews', () => {
-    expect(yourTurn(base(), priya)).toBe('Your task. When finished, submit it to System Admin for review.');
+    expect(yourTurn(base(), priya)).toBe('Your task. When finished, mark it done: it goes to System Admin for review and is done once approved.');
   });
   it('reviewer is told to approve', () => {
     expect(yourTurn(base({ status: 'SUBMITTED' }), admin)).toMatch(/Priya Sharma has submitted this/);

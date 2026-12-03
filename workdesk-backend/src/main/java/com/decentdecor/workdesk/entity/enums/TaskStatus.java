@@ -18,6 +18,9 @@ public enum TaskStatus {
     /** Work that is not finished yet. */
     public static final Set<TaskStatus> OPEN = EnumSet.of(TODO, IN_PROGRESS, SUBMITTED, REOPENED);
 
+    /** Open work still with the person doing it: not yet marked done (SUBMITTED waits only on the reviewer). */
+    public static final Set<TaskStatus> WORKING = EnumSet.of(TODO, IN_PROGRESS, REOPENED);
+
     public boolean isOpen() {
         return OPEN.contains(this);
     }

@@ -219,9 +219,20 @@ public class Task {
         return dueOnLeave && status.isOpen();
     }
 
-    /** Open work whose due time has passed. Not while pending (open ticket) or due on a leave day. */
+    /**
+     * When the person doing it finished: the moment they marked it done (sent it for review), else when it was
+     * completed. The reviewer's approval later does not make the work late.
+     */
+    public Instant finishedAt() {
+        return submittedAt != null ? submittedAt : completedAt;
+    }
+
+    /**
+     * Work not yet marked done whose due time has passed. Not while waiting for review (the work is done),
+     * pending (open ticket) or due on a leave day.
+     */
     public boolean isOverdue(Instant now) {
-        return status.isOpen() && !pending && !dueOnLeave && dueAt != null && dueAt.isBefore(now)
+        return TaskStatus.WORKING.contains(status) && !pending && !dueOnLeave && dueAt != null && dueAt.isBefore(now)
                 && (estimatedHours == null || startedAt != null);
     }
 

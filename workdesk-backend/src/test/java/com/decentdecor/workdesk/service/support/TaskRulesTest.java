@@ -58,9 +58,22 @@ class TaskRulesTest {
     @Test
     void adminCanDoAnythingAllowedAndSeeEverything() {
         Task t = task(10, priya, rahul, sneha, TaskStatus.IN_PROGRESS);
-        assertTrue(TaskRules.canMove(t, admin, TaskStatus.COMPLETED));
-        assertFalse(TaskRules.canMove(t, admin, TaskStatus.REOPENED));   // not from IN_PROGRESS
+        assertFalse(TaskRules.canMove(t, admin, TaskStatus.COMPLETED));   // it needs review: not done until approved
+        assertTrue(TaskRules.canMove(t, admin, TaskStatus.SUBMITTED));    // "Mark done" sends it for review
+        assertFalse(TaskRules.canMove(t, admin, TaskStatus.REOPENED));    // not from IN_PROGRESS
+        t.setStatus(TaskStatus.SUBMITTED);
+        assertTrue(TaskRules.canMove(t, admin, TaskStatus.COMPLETED));    // admins may approve
         assertTrue(TaskRules.canSee(t, admin));
+    }
+
+    @Test
+    void markDoneOnATaskThatNeedsReviewSendsItForReviewEvenFromToDo() {
+        Task t = task(10, priya, rahul, sneha, TaskStatus.TODO);
+        assertTrue(TaskRules.canMove(t, priya, TaskStatus.SUBMITTED));
+        assertFalse(TaskRules.canMove(t, priya, TaskStatus.COMPLETED));
+        assertFalse(TaskRules.canMove(t, sneha, TaskStatus.SUBMITTED));   // the reviewer does not submit for them
+        t.setStatus(TaskStatus.REOPENED);
+        assertTrue(TaskRules.canMove(t, priya, TaskStatus.SUBMITTED));
     }
 
     @Test
