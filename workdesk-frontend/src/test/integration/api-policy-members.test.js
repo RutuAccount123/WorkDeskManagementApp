@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { policyService, publicPolicyService } from '@/services/index.js';
 import { tokenStore } from '@/services/http.js';
-import { planImport } from '@/features/policies/PolicyMemberList.jsx';
+import { planColumns, planImport } from '@/features/policies/PolicyMemberList.jsx';
 import { claimGuidePdf } from '@/features/policies/ClaimGuide.jsx';
 import { ADMIN, PRIYA, signIn } from '../helpers.js';
 
@@ -102,5 +102,19 @@ describe('policy eligibility, share link, requests and members', () => {
     ]);
     expect(plan.errors).toEqual(['Row 3: no name']);
     expect(planImport([['Phone', 'City'], ['1', 'Pune']], []).nameMissing).toBe(true);
+  });
+
+  it('takes the member columns from the file: new ones added, empty old ones removed, ones with data kept', () => {
+    const plan = planImport([['Sr.No', 'Name', 'Emp Code', 'phone', 'Relation'], ['1', 'Asha Shah', 'E1', '98200', 'Self']], ['Phone', 'Note', 'City']);
+    const members = [{ fullName: 'Old One', fields: { City: 'Pune' } }];   // City has data, Note is empty
+    const cols = planColumns(plan, ['Phone', 'Note', 'City'], members);
+    expect(cols.columns).toEqual([
+      { name: 'Emp Code', was: null }, { name: 'Phone', was: 'Phone' }, { name: 'Relation', was: null }, { name: 'City', was: 'City' },
+    ]);
+    expect(cols.added).toEqual(['Emp Code', 'Relation']);
+    expect(cols.removed).toEqual(['Note']);
+    expect(cols.changed).toBe(true);
+    // the same columns again: nothing to change
+    expect(planColumns(planImport([['Name', 'Phone'], ['A', '1']], ['Phone']), ['Phone']).changed).toBe(false);
   });
 });

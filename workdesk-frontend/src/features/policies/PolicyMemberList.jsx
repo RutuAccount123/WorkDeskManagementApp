@@ -5,6 +5,7 @@ import { readSpreadsheet } from '@/utils/spreadsheet.js';
 import Modal from '@/components/ui/Modal.jsx';
 
 const MAX_IMPORT = 2000;
+const MAX_COLUMNS = 30;   // same as the server
 /** Same rule as the server: the column that holds the employee code. */
 export const EMP_CODE_COLUMN = /^(emp(loyee)?\.?\s*(code|id|no\.?|number))$/i;
 const NAME_HEADING = /^(full\s*name|name|member'?s?\s*name|employee'?s?\s*name|name\s*of\s*(the\s*)?(member|employee|insured|person))$/i;
@@ -45,6 +46,26 @@ export function planImport(rows, columns) {
   });
   if (out.members.length > MAX_IMPORT) out.errors.push(`At most ${MAX_IMPORT} members at a time: split the sheet.`);
   return out;
+}
+
+/**
+ * The policy's member columns after an import: taken from the file, in the file's order. A column the policy
+ * had that is not in the file is kept only when some member has a value in it (so no data is lost); empty
+ * ones (like the starting Phone / Note) are dropped.
+ * → { columns: [{ name, was }], added: [...], removed: [...], changed }
+ */
+export function planColumns(plan, columns, members = []) {
+  const fromFile = [...new Set(plan.matched.map((m) => m.column))];
+  const used = (c) => members.some((m) => String(m.fields?.[c] ?? '').trim());
+  const kept = columns.filter((c) => !fromFile.includes(c) && used(c));
+  const removed = columns.filter((c) => !fromFile.includes(c) && !used(c));
+  const final = [...fromFile, ...kept];
+  return {
+    columns: final.map((c) => ({ name: c, was: columns.includes(c) ? c : null })),
+    added: fromFile.filter((c) => !columns.includes(c)),
+    removed,
+    changed: final.length !== columns.length || final.some((c, i) => c !== columns[i]),
+  };
 }
 
 /** The people covered by a policy, with the policy's own columns: add, edit, import from Excel, remove. */
@@ -129,7 +150,7 @@ export function PolicyMemberList({ policy, onPolicyChanged, onChanged }) {
           onSaved={(p) => { setColumnsOpen(false); onPolicyChanged(p); done('Columns saved.'); }} />
       )}
       {importing && (
-        <ImportDialog policy={policy} onClose={() => setImporting(false)}
+        <ImportDialog policy={policy} members={list || []} onClose={() => setImporting(false)}
           onSaved={(p, added) => { setImporting(false); if (p) onPolicyChanged(p); done(`Imported ${added} member${added === 1 ? '' : 's'}.`); }} />
       )}
     </section>
@@ -213,11 +234,10 @@ function ColumnsDialog({ policy, onClose, onSaved }) {
 }
 
 /** Import members from an Excel (.xlsx) or CSV file, or rows pasted from Excel. The first row must be the headings. */
-function ImportDialog({ policy, onClose, onSaved }) {
+function ImportDialog({ policy, members: current, onClose, onSaved }) {
   const [rows, setRows] = useState(null);
   const [source, setSource] = useState('');
   const [paste, setPaste] = useState('');
-  const [addNew, setAddNew] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const columns = policy.memberColumns || [];
@@ -234,33 +254,29 @@ function ImportDialog({ policy, onClose, onSaved }) {
     setSource('pasted rows');
   };
 
-  const members = plan ? plan.members.map((m) => (addNew ? m : {
-    ...m, fields: Object.fromEntries(Object.entries(m.fields).filter(([c]) => !plan.newColumns.includes(c))),
-  })) : [];
-  const ready = plan && !plan.nameMissing && members.length > 0 && plan.errors.length === 0;
+  const members = plan ? plan.members : [];
+  const cols = plan && !plan.nameMissing ? planColumns(plan, columns, current) : null;
+  const tooManyColumns = cols && cols.columns.length > MAX_COLUMNS;
+  const ready = plan && !plan.nameMissing && members.length > 0 && plan.errors.length === 0 && !tooManyColumns;
 
   const submit = async () => {
     setError(''); setBusy(true);
     try {
-      let saved = null;
-      if (addNew && plan.newColumns.length) {
-        saved = await policyService.saveMemberColumns(policy.id, [
-          ...columns.map((c) => ({ name: c, was: c })), ...plan.newColumns.map((c) => ({ name: c, was: null })),
-        ]);
-      }
+      // the columns follow the file: nothing to add or remove by hand
+      const saved = cols.changed ? await policyService.saveMemberColumns(policy.id, cols.columns) : null;
       const added = await policyService.importMembers(policy.id, members);
       onSaved(saved, added.length);
     } catch (e) { setError(e.message); setBusy(false); }
   };
 
-  const previewColumns = plan ? plan.matched.filter((m) => addNew || !m.isNew).map((m) => m.column) : [];
+  const previewColumns = plan ? [...new Set(plan.matched.map((m) => m.column))] : [];
   return (
     <Modal title="Import members from Excel" onClose={onClose}>
       <div className="form">
         {!rows ? (
           <>
             <p className="hint">The first row of the sheet must be the headings, with a <b>Name</b> column (e.g. “Name”, “Full name”, “Employee name”).
-              Other headings become the member columns: ones this policy has are matched, new ones can be added as columns. Sr.No is skipped.</p>
+              The other headings become the member columns automatically, in the same order. Sr.No is skipped.</p>
             <label className="import-drop">
               <span><b>Choose an Excel file</b> (.xlsx) or CSV</span>
               <input type="file" accept=".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
@@ -281,13 +297,15 @@ function ImportDialog({ policy, onClose, onSaved }) {
               <p className="error">No Name column found. Make sure the first row has the headings and one of them is “Name”.</p>
             ) : (
               <>
-                {plan.newColumns.length > 0 && (
-                  <label className="check">
-                    <input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} />
-                    Add {plan.newColumns.length} new column{plan.newColumns.length === 1 ? '' : 's'} to this policy: {plan.newColumns.join(', ')}
-                  </label>
-                )}
-                {plan.newColumns.length > 0 && !addNew && <p className="hint">Those columns are left out.</p>}
+                <div className="import-columns">
+                  <p className="small"><b>Columns from the file:</b> Name{previewColumns.length ? `, ${previewColumns.join(', ')}` : ''}</p>
+                  {cols.added.length > 0 && <p className="muted small">New columns added: {cols.added.join(', ')}</p>}
+                  {cols.removed.length > 0 && <p className="muted small">Empty columns removed: {cols.removed.join(', ')}</p>}
+                  {tooManyColumns && <p className="error small">At most {MAX_COLUMNS} columns: remove some columns from the sheet.</p>}
+                  {cols.columns.length > previewColumns.length && (
+                    <p className="muted small">Kept (they hold data): {cols.columns.slice(previewColumns.length).map((c) => c.name).join(', ')}</p>
+                  )}
+                </div>
                 {members.length > 0 && (
                   <div className="table-wrap">
                     <table className="table">
