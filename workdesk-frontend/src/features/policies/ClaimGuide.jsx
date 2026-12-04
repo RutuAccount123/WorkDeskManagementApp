@@ -225,11 +225,12 @@ export default function ClaimGuide({ policy, onClose, onChanged, readOnly = fals
           </div>
           <p className="hint">“Share as PDF” opens your phone’s share list (WhatsApp, email…). On a computer the PDF is downloaded, ready to attach.</p>
 
-          <ClaimFiles policy={policy} readOnly={readOnly} onChanged={onChanged} {...(loadFile ? { load: loadFile } : {})} />
           {message && <p className="notice" role="status">{message}</p>}
           {error && <p className="error" role="alert">{error}</p>}
         </div>
       )}
+      {/* the PDFs show while editing the steps too: a new policy opens in the edit form */}
+      <ClaimFiles policy={policy} readOnly={readOnly} onChanged={onChanged} {...(loadFile ? { load: loadFile } : {})} />
     </Modal>
   );
 }
