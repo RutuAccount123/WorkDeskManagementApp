@@ -29,7 +29,7 @@ export const CLAIM_EXAMPLE = {
   ],
 };
 
-const MAX_FILE = 5 * 1024 * 1024;
+const MAX_FILE = 20 * 1024 * 1024;   // claim documents: insurer scans can be large (same as the server)
 const fileSafe = (name) => String(name || 'policy').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'policy';
 
 /** The claim guide of a policy as a PDF file. */
@@ -110,7 +110,7 @@ export function ClaimFiles({ policy, load = policyService.claimFile, readOnly = 
     const bad = chosen.find((f) => f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf'));
     if (bad) { setError(`“${bad.name}” is not a PDF. Only PDF files.`); return; }
     const big = chosen.find((f) => f.size > MAX_FILE);
-    if (big) { setError(`“${big.name}” is bigger than 5 MB.`); return; }
+    if (big) { setError(`“${big.name}” is bigger than 20 MB.`); return; }
     if (files.length + chosen.length > MAX_CLAIM_FILES) { setError(`Up to ${MAX_CLAIM_FILES} documents per policy.`); return; }
     await run(async () => {
       let saved = null;
@@ -156,7 +156,7 @@ export function ClaimFiles({ policy, load = policyService.claimFile, readOnly = 
             </li>
           ))}
         </ul>
-      ) : <p className="muted small">None yet. Upload the claim form, the insurer’s claim guide or any other document (PDF, up to 5 MB each). Employees on this policy can open them.</p>}
+      ) : <p className="muted small">None yet. Upload the claim form, the insurer’s claim guide or any other document (PDF, up to 20 MB each). Employees on this policy can open them.</p>}
       {message && <p className="notice" role="status">{message}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>

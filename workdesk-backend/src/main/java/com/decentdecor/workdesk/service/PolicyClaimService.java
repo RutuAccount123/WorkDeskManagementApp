@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PolicyClaimService {
     static final int MAX_FILES = 10;
+    /** The insurer's documents can be large scans: 20 MB each (the join request PDFs stay at 5 MB). */
+    static final int MAX_FILE_BYTES = 20 * 1024 * 1024;
 
     private final PolicyRepository policies;
     private final PolicyClaimFileRepository files;
@@ -48,13 +50,13 @@ public class PolicyClaimService {
         return PolicyService.toResponse(p);
     }
 
-    /** Adds a PDF to the policy's "How to claim" documents (up to 10, 5 MB each). */
+    /** Adds a PDF to the policy's "How to claim" documents (up to 10, 20 MB each). */
     @Transactional
     public PolicyResponse upload(CurrentUser user, Long policyId, PdfUpload req) {
         people.requireAdmin(user);
         Policy p = policy(policyId);
         if (p.getClaimFiles().size() >= MAX_FILES) throw new BadRequestException("A policy can have up to " + MAX_FILES + " claim documents");
-        byte[] bytes = PublicPolicyService.pdf(req.fileName(), req.data());
+        byte[] bytes = PublicPolicyService.pdf(req.fileName(), req.data(), MAX_FILE_BYTES);
         PolicyClaimFile f = new PolicyClaimFile();
         f.setPolicyId(p.getId());
         f.setFileName(req.fileName().trim());

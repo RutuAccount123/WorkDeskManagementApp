@@ -1291,6 +1291,16 @@ class BusinessRulesIntegrationTest {
         JsonNode left = ok(admin, delete("/api/policies/" + id + "/claim-guide/files/" + formId), null).get("claimFiles");
         assertThat(left).hasSize(1);
         call(admin, get("/api/policies/" + id + "/claim-guide/files/" + formId), null).andExpect(status().isNotFound());
+
+        // insurer scans can be big: 16 MB is fine (more than Jackson's default text limit), over 20 MB is refused
+        byte[] big = new byte[16 * 1024 * 1024];   // 22 million Base64 characters
+        System.arraycopy("%PDF-1.7".getBytes(), 0, big, 0, 8);
+        JsonNode bigFiles = ok(admin, post("/api/policies/" + id + "/claim-guide/files"),
+                map("fileName", "scan.pdf", "data", java.util.Base64.getEncoder().encodeToString(big))).get("claimFiles");
+        assertThat(bigFiles.get(bigFiles.size() - 1).get("sizeBytes").asInt()).isEqualTo(big.length);
+        byte[] tooBig = java.util.Arrays.copyOf(big, 21 * 1024 * 1024);
+        call(admin, post("/api/policies/" + id + "/claim-guide/files"),
+                map("fileName", "huge.pdf", "data", java.util.Base64.getEncoder().encodeToString(tooBig))).andExpect(status().isBadRequest());
     }
 
     @Test

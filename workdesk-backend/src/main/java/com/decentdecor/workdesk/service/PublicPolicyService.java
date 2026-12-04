@@ -119,10 +119,15 @@ public class PublicPolicyService {
         return r;
     }
 
-    /** The bytes of a PDF sent as Base64; anything that is not a PDF is refused. */
+    /** The bytes of a PDF sent as Base64 (5 MB at most); anything that is not a PDF is refused. */
     static byte[] pdf(String fileName, String data) {
+        return pdf(fileName, data, MAX_FILE_BYTES);
+    }
+
+    /** The same with another size limit (bytes). */
+    static byte[] pdf(String fileName, String data, int maxBytes) {
         String name = fileName == null ? "file" : fileName.trim();
-        if (data.length() > MAX_FILE_BYTES * 4L / 3L + 8) throw tooBig(name);
+        if (data.length() > maxBytes * 4L / 3L + 8) throw tooBig(name, maxBytes);
         byte[] bytes;
         try {
             bytes = Base64.getDecoder().decode(data.trim());
@@ -130,15 +135,15 @@ public class PublicPolicyService {
             throw new BadRequestException("Could not read \"" + name + "\"");
         }
         if (bytes.length == 0) throw new BadRequestException("\"" + name + "\" is empty");
-        if (bytes.length > MAX_FILE_BYTES) throw tooBig(name);
+        if (bytes.length > maxBytes) throw tooBig(name, maxBytes);
         if (bytes.length < 5 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F' || bytes[4] != '-') {
             throw new BadRequestException("\"" + name + "\" is not a PDF. Only PDF files can be sent");
         }
         return bytes;
     }
 
-    private static BadRequestException tooBig(String name) {
-        return new BadRequestException("\"" + name + "\" is bigger than 5 MB");
+    private static BadRequestException tooBig(String name, int maxBytes) {
+        return new BadRequestException("\"" + name + "\" is bigger than " + maxBytes / (1024 * 1024) + " MB");
     }
 
     private Policy open(String token) {
