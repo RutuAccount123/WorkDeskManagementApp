@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import com.decentdecor.workdesk.entity.json.ClaimFile;
 import com.decentdecor.workdesk.entity.json.PolicyCriterion;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -111,13 +112,10 @@ public class Policy {
     @Column(name = "claim_documents", nullable = false)
     private List<String> claimDocuments = new ArrayList<>();
 
-    /** The insurer's own claim PDF, if uploaded. */
-    @Column(name = "claim_pdf_name", length = 200)
-    private String claimPdfName;
-
-    @jakarta.persistence.Basic(fetch = jakarta.persistence.FetchType.LAZY)
-    @Column(name = "claim_pdf")
-    private byte[] claimPdf;
+    /** How to claim: the PDF documents uploaded (claim form, insurer's guide...); the files are in policy_claim_file. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "claim_files", nullable = false)
+    private List<ClaimFile> claimFiles = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -198,11 +196,9 @@ public class Policy {
     public List<String> getClaimDocuments() { return claimDocuments; }
     public void setClaimDocuments(List<String> claimDocuments) { this.claimDocuments = claimDocuments; }
 
-    public String getClaimPdfName() { return claimPdfName; }
-    public void setClaimPdfName(String claimPdfName) { this.claimPdfName = claimPdfName; }
+    public List<ClaimFile> getClaimFiles() { return claimFiles; }
+    public void setClaimFiles(List<ClaimFile> claimFiles) { this.claimFiles = claimFiles; }
 
-    public byte[] getClaimPdf() { return claimPdf; }
-    public void setClaimPdf(byte[] claimPdf) { this.claimPdf = claimPdf; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

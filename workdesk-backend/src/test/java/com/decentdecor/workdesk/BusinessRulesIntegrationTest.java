@@ -1268,23 +1268,29 @@ class BusinessRulesIntegrationTest {
     }
 
     @Test
-    void policyClaimGuideKeepsStepsDocumentsAndOnlyAPdf() throws Exception {
+    void policyClaimGuideKeepsStepsDocumentsAndSeveralPdfs() throws Exception {
         long id = ok(admin, post("/api/policies"), map("policyName", "Fire " + UUID.randomUUID())).get("id").asLong();
         JsonNode p = ok(admin, put("/api/policies/" + id + "/claim-guide"), map(
                 "steps", java.util.List.of("Inform the insurer", " ", "Send the claim form"),
                 "documents", java.util.List.of("Claim form", "FIR copy")));
         assertThat(p.get("claimSteps")).hasSize(2);
         assertThat(p.get("claimDocuments").get(1).asText()).isEqualTo("FIR copy");
-        assertThat(p.get("claimPdfName").isNull()).isTrue();
+        assertThat(p.get("claimFiles")).isEmpty();
 
-        String pdf = java.util.Base64.getEncoder().encodeToString("%PDF-1.7 claim".getBytes());
-        call(admin, put("/api/policies/" + id + "/claim-guide/pdf"), map("fileName", "claim.docx",
+        String form = java.util.Base64.getEncoder().encodeToString("%PDF-1.7 claim form".getBytes());
+        String guide = java.util.Base64.getEncoder().encodeToString("%PDF-1.7 insurer guide".getBytes());
+        call(admin, post("/api/policies/" + id + "/claim-guide/files"), map("fileName", "claim.docx",
                 "data", java.util.Base64.getEncoder().encodeToString("PK..".getBytes()))).andExpect(status().isBadRequest());
-        assertThat(ok(admin, put("/api/policies/" + id + "/claim-guide/pdf"), map("fileName", "claim.pdf", "data", pdf))
-                .get("claimPdfName").asText()).isEqualTo("claim.pdf");
-        assertThat(ok(admin, get("/api/policies/" + id + "/claim-guide/pdf"), null).get("data").asText()).isEqualTo(pdf);
-        ok(admin, delete("/api/policies/" + id + "/claim-guide/pdf"), null);
-        call(admin, get("/api/policies/" + id + "/claim-guide/pdf"), null).andExpect(status().isNotFound());
+        ok(admin, post("/api/policies/" + id + "/claim-guide/files"), map("fileName", "claim-form.pdf", "data", form));
+        JsonNode files = ok(admin, post("/api/policies/" + id + "/claim-guide/files"), map("fileName", "guide.pdf", "data", guide)).get("claimFiles");
+        assertThat(files).hasSize(2);
+        assertThat(files.get(1).get("fileName").asText()).isEqualTo("guide.pdf");
+        long formId = files.get(0).get("id").asLong();
+        assertThat(ok(admin, get("/api/policies/" + id + "/claim-guide/files/" + formId), null).get("data").asText()).isEqualTo(form);
+
+        JsonNode left = ok(admin, delete("/api/policies/" + id + "/claim-guide/files/" + formId), null).get("claimFiles");
+        assertThat(left).hasSize(1);
+        call(admin, get("/api/policies/" + id + "/claim-guide/files/" + formId), null).andExpect(status().isNotFound());
     }
 
     @Test
@@ -1301,6 +1307,9 @@ class BusinessRulesIntegrationTest {
                 "whenToUse", "Hospital admission")).get("id").asLong();
         ok(admin, put("/api/policies/" + id + "/member-columns"), map("columns", java.util.List.of(map("name", "Employee code", "was", null))));
         ok(admin, put("/api/policies/" + id + "/claim-guide"), map("steps", java.util.List.of("Call the TPA"), "documents", java.util.List.of("Claim form")));
+        String form = java.util.Base64.getEncoder().encodeToString("%PDF-1.7 claim form".getBytes());
+        long formId = ok(admin, post("/api/policies/" + id + "/claim-guide/files"), map("fileName", "claim-form.pdf", "data", form))
+                .get("claimFiles").get(0).get("id").asLong();
         long expired = ok(admin, post("/api/policies"), map("policyName", "Old " + tag, "endDate", LocalDate.now(OFFICE).minusDays(1).toString())).get("id").asLong();
         ok(admin, put("/api/policies/" + expired + "/member-columns"), map("columns", java.util.List.of(map("name", "Emp Code", "was", null))));
 
@@ -1317,10 +1326,14 @@ class BusinessRulesIntegrationTest {
         assertThat(mine.get(0).get("benefits")).hasSize(2);
         assertThat(mine.get(0).has("sumInsured")).isFalse();
         assertThat(ok(neha, get("/api/my-policies/" + id), null).get("claimSteps").get(0).asText()).isEqualTo("Call the TPA");
+        // the uploaded claim PDFs are listed and can be opened
+        assertThat(ok(neha, get("/api/my-policies/" + id), null).get("claimFiles").get(0).get("fileName").asText()).isEqualTo("claim-form.pdf");
+        assertThat(ok(neha, get("/api/my-policies/" + id + "/claim-files/" + formId), null).get("data").asText()).isEqualTo(form);
         call(neha, get("/api/my-policies/" + expired), null).andExpect(status().isNotFound());
         call(neha, get("/api/policies/" + id), null).andExpect(status().isForbidden());   // not the admin pages
         assertThat(ok(other, get("/api/my-policies"), null)).isEmpty();
         call(other, get("/api/my-policies/" + id), null).andExpect(status().isNotFound());
+        call(other, get("/api/my-policies/" + id + "/claim-files/" + formId), null).andExpect(status().isNotFound());
     }
 
     @Test

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { myPolicyService } from '@/services/index.js';
-import ClaimGuide from './ClaimGuide.jsx';
+import ClaimGuide, { ClaimFiles } from './ClaimGuide.jsx';
 import { MyPolicyRequests } from './PolicyInvites.jsx';
 import { cardTone, day, policyYear } from './policyFormat.js';
 
@@ -107,9 +107,15 @@ export function MyPolicyDetailPage() {
         </section>
       </div>
 
+      {policy.claimFiles?.length > 0 && (
+        <section className="panel my-policy-claim-files">
+          <ClaimFiles policy={policy} readOnly load={myPolicyService.claimFile} />
+        </section>
+      )}
+
       {claim && (
         <ClaimGuide policy={policy} readOnly onClose={() => setClaim(false)} onChanged={() => {}}
-          loadInsurerPdf={myPolicyService.claimPdf} hasInsurerPdf={policy.hasClaimPdf} />
+          loadFile={myPolicyService.claimFile} />
       )}
     </div>
   );

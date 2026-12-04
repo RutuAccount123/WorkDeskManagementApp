@@ -6,6 +6,7 @@ import com.decentdecor.workdesk.entity.Employee;
 import com.decentdecor.workdesk.entity.Policy;
 import com.decentdecor.workdesk.entity.PolicyMember;
 import com.decentdecor.workdesk.exception.NotFoundException;
+import com.decentdecor.workdesk.repository.PolicyClaimFileRepository;
 import com.decentdecor.workdesk.repository.PolicyMemberRepository;
 import com.decentdecor.workdesk.security.CurrentUser;
 import com.decentdecor.workdesk.service.support.People;
@@ -13,7 +14,6 @@ import com.decentdecor.workdesk.util.OfficeTime;
 import com.decentdecor.workdesk.util.Texts;
 import java.time.LocalDate;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,11 +34,13 @@ public class MyPolicyService {
     static final Pattern CODE_COLUMN = Pattern.compile("^(emp(loyee)?\\.?\\s*(code|id|no\\.?|number))$", Pattern.CASE_INSENSITIVE);
 
     private final PolicyMemberRepository members;
+    private final PolicyClaimFileRepository claimFiles;
     private final People people;
     private final OfficeTime time;
 
-    public MyPolicyService(PolicyMemberRepository members, People people, OfficeTime time) {
+    public MyPolicyService(PolicyMemberRepository members, PolicyClaimFileRepository claimFiles, People people, OfficeTime time) {
         this.members = members;
+        this.claimFiles = claimFiles;
         this.people = people;
         this.time = time;
     }
@@ -55,11 +57,12 @@ public class MyPolicyService {
         return toResponse(mine(user, policyId));
     }
 
+    /** One of the policy's "How to claim" PDFs, to open or share. */
     @Transactional(readOnly = true)
-    public DocumentResponse claimPdf(CurrentUser user, Long policyId) {
+    public DocumentResponse claimFile(CurrentUser user, Long policyId, Long fileId) {
         Policy p = mine(user, policyId);
-        if (p.getClaimPdf() == null) throw NotFoundException.of("Claim PDF");
-        return new DocumentResponse(p.getId(), p.getClaimPdfName(), "application/pdf", Base64.getEncoder().encodeToString(p.getClaimPdf()));
+        return PolicyClaimService.document(claimFiles.findByIdAndPolicyId(fileId, p.getId())
+                .orElseThrow(() -> NotFoundException.of("Claim document")));
     }
 
     private Policy mine(CurrentUser user, Long policyId) {
@@ -101,6 +104,6 @@ public class MyPolicyService {
     private static MyPolicyResponse toResponse(Policy p) {
         return new MyPolicyResponse(p.getId(), p.getPolicyName(), p.getPolicyNumber(), p.getStartDate(), p.getEndDate(),
                 p.getEligibilityNote(), lines(p.getBenefits()), lines(p.getWhenToUse()),
-                List.copyOf(p.getClaimSteps()), List.copyOf(p.getClaimDocuments()), p.getClaimPdfName() != null);
+                List.copyOf(p.getClaimSteps()), List.copyOf(p.getClaimDocuments()), List.copyOf(p.getClaimFiles()));
     }
 }

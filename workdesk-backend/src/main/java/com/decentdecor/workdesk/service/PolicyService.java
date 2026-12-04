@@ -124,7 +124,7 @@ public class PolicyService {
                 p.getStartDate(), p.getEndDate(), p.getAnnualAmount(), p.getPeopleCount(), p.getSumInsured(),
                 p.getHolderCompany(), p.getHolderName(), p.getStatus(), Emails.parse(p.getReminderEmails(), "Reminder emails"),
                 List.copyOf(p.getCriteria()), p.getJoinToken(), List.copyOf(p.getClaimSteps()), List.copyOf(p.getClaimDocuments()),
-                p.getClaimPdfName(), List.copyOf(p.getMemberColumns()), p.getEligibilityNote(), p.getBenefits(), p.getWhenToUse(),
+                List.copyOf(p.getClaimFiles()), List.copyOf(p.getMemberColumns()), p.getEligibilityNote(), p.getBenefits(), p.getWhenToUse(),
                 p.getCreatedAt(), p.getUpdatedAt());
     }
 }

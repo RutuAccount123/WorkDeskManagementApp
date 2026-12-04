@@ -74,12 +74,14 @@ describe('policy eligibility, share link, requests and members', () => {
 
     const p = await policyService.create({ policyName: 'Fire Insurance' });
     const saved = await policyService.saveClaimGuide(p.id, ['Inform the insurer', ' '], ['Claim form', 'FIR copy']);
-    expect(saved).toMatchObject({ claimSteps: ['Inform the insurer'], claimDocuments: ['Claim form', 'FIR copy'], claimPdfName: null });
-    await expect(policyService.uploadClaimPdf(p.id, 'claim.docx', btoa('PK'))).rejects.toThrow('not a PDF');
-    expect((await policyService.uploadClaimPdf(p.id, 'claim.pdf', pdf)).claimPdfName).toBe('claim.pdf');
-    expect((await policyService.claimPdf(p.id)).data).toBe(pdf);
-    await policyService.removeClaimPdf(p.id);
-    await expect(policyService.claimPdf(p.id)).rejects.toMatchObject({ status: 404 });
+    expect(saved).toMatchObject({ claimSteps: ['Inform the insurer'], claimDocuments: ['Claim form', 'FIR copy'], claimFiles: [] });
+    await expect(policyService.uploadClaimFile(p.id, 'claim.docx', btoa('PK'))).rejects.toThrow('not a PDF');
+    await policyService.uploadClaimFile(p.id, 'claim-form.pdf', pdf);
+    const two = (await policyService.uploadClaimFile(p.id, 'guide.pdf', pdf)).claimFiles;
+    expect(two.map((f) => f.fileName)).toEqual(['claim-form.pdf', 'guide.pdf']);
+    expect((await policyService.claimFile(p.id, two[0].id)).data).toBe(pdf);
+    expect((await policyService.removeClaimFile(p.id, two[0].id)).claimFiles).toHaveLength(1);
+    await expect(policyService.claimFile(p.id, two[0].id)).rejects.toMatchObject({ status: 404 });
   });
 
   it('matches Excel headings to the policy columns when importing', () => {

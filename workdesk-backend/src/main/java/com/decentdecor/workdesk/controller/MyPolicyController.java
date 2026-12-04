@@ -52,8 +52,10 @@ public class MyPolicyController {
         return ResponseEntity.ok(service.get(me, id));
     }
 
-    @GetMapping("/{id}/claim-pdf")
-    public ResponseEntity<DocumentResponse> claimPdf(@AuthenticationPrincipal CurrentUser me, @PathVariable Long id) {
-        return ResponseEntity.ok(service.claimPdf(me, id));
+    /** One of the policy's "How to claim" PDFs. */
+    @GetMapping("/{id}/claim-files/{fileId}")
+    public ResponseEntity<DocumentResponse> claimFile(@AuthenticationPrincipal CurrentUser me, @PathVariable Long id,
+                                                      @PathVariable Long fileId) {
+        return ResponseEntity.ok(service.claimFile(me, id, fileId));
     }
 }

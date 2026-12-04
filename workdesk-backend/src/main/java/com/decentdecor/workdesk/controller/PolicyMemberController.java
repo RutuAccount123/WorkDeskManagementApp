@@ -71,21 +71,23 @@ public class PolicyMemberController {
         return ResponseEntity.ok(claims.save(me, policyId, request));
     }
 
-    /** The insurer's own claim PDF (replaces the one there). */
-    @PutMapping("/claim-guide/pdf")
-    public ResponseEntity<PolicyResponse> uploadClaimPdf(@AuthenticationPrincipal CurrentUser me, @PathVariable Long policyId,
-                                                         @Valid @RequestBody PdfUpload request) {
-        return ResponseEntity.ok(claims.uploadPdf(me, policyId, request));
+    /** Add a "How to claim" PDF (claim form, insurer's guide...); employees on the policy can open it. */
+    @PostMapping("/claim-guide/files")
+    public ResponseEntity<PolicyResponse> uploadClaimFile(@AuthenticationPrincipal CurrentUser me, @PathVariable Long policyId,
+                                                          @Valid @RequestBody PdfUpload request) {
+        return ResponseEntity.ok(claims.upload(me, policyId, request));
     }
 
-    @GetMapping("/claim-guide/pdf")
-    public ResponseEntity<DocumentResponse> claimPdf(@AuthenticationPrincipal CurrentUser me, @PathVariable Long policyId) {
-        return ResponseEntity.ok(claims.pdf(me, policyId));
+    @GetMapping("/claim-guide/files/{fileId}")
+    public ResponseEntity<DocumentResponse> claimFile(@AuthenticationPrincipal CurrentUser me, @PathVariable Long policyId,
+                                                      @PathVariable Long fileId) {
+        return ResponseEntity.ok(claims.file(me, policyId, fileId));
     }
 
-    @DeleteMapping("/claim-guide/pdf")
-    public ResponseEntity<PolicyResponse> removeClaimPdf(@AuthenticationPrincipal CurrentUser me, @PathVariable Long policyId) {
-        return ResponseEntity.ok(claims.removePdf(me, policyId));
+    @DeleteMapping("/claim-guide/files/{fileId}")
+    public ResponseEntity<PolicyResponse> removeClaimFile(@AuthenticationPrincipal CurrentUser me, @PathVariable Long policyId,
+                                                          @PathVariable Long fileId) {
+        return ResponseEntity.ok(claims.remove(me, policyId, fileId));
     }
 
     @PutMapping("/criteria")

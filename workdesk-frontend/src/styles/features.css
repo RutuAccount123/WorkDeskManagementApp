@@ -1236,7 +1236,6 @@ p.policy-card-end.late { color: var(--overdue); }
 .claim-docs li { padding-left: 26px; position: relative; overflow-wrap: anywhere; }
 .claim-docs li::before { content: ''; position: absolute; left: 0; top: 3px; width: 14px; height: 14px; border: 2px solid var(--primary); border-radius: 3px; }
 .claim-share { display: flex; flex-wrap: wrap; gap: 8px; }
-.claim-insurer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .claim-upload { cursor: pointer; }
 .import-drop { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 2px dashed var(--border-strong, var(--border)); border-radius: var(--r-md); background: var(--surface-2); cursor: pointer; }
 
@@ -1256,3 +1255,14 @@ p.policy-card-end.late { color: var(--overdue); }
 .request-source { margin-left: 8px; padding: 1px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .request-source.in-app { background: var(--primary-soft, var(--surface-2)); color: var(--primary); }
 .answer-point { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+
+/* How to claim: the uploaded PDF documents */
+.claim-files { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.my-policy-claim-files .claim-files { margin-top: 0; padding-top: 0; border-top: 0; }
+.claim-files-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.claim-file-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.claim-file-list li { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+.claim-file-name { min-width: 0; flex: 1 1 180px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.claim-file-actions { gap: 6px; margin-left: auto; }
+.claim-upload.disabled { opacity: .6; pointer-events: none; }

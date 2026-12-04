@@ -1785,7 +1785,7 @@ function route(method, path, query, body, me) {
     const out = (p) => ({
       id: p.id, policyName: p.policyName, policyNumber: p.policyNumber, startDate: p.startDate, endDate: p.endDate,
       eligibilityNote: p.eligibilityNote || '', benefits: lines(p.benefits), whenToUse: lines(p.whenToUse),
-      claimSteps: p.claimSteps || [], claimDocuments: p.claimDocuments || [], hasClaimPdf: !!p.claimPdfName,
+      claimSteps: p.claimSteps || [], claimDocuments: p.claimDocuments || [], claimFiles: p.claimFiles || [],
     });
     if (seg[1] === 'requests') {
       db.policyInvites ||= [];
@@ -1806,9 +1806,10 @@ function route(method, path, query, body, me) {
     if (!seg[1]) return mine.sort((a, b) => (a.endDate || '9999').localeCompare(b.endDate || '9999') || a.id - b.id).map(out);
     const p = mine.find((x) => x.id === id);
     if (!p) throw notFound('Policy');
-    if (seg[2] === 'claim-pdf') {
-      if (!p.claimPdfData) throw notFound('Claim PDF');
-      return { id: p.id, fileName: p.claimPdfName, contentType: 'application/pdf', data: p.claimPdfData };
+    if (seg[2] === 'claim-files') {
+      const f = (db.policyClaimFiles || []).find((x) => x.id === Number(seg[3]) && x.policyId === p.id);
+      if (!f) throw notFound('Claim document');
+      return { id: f.id, fileName: f.fileName, contentType: 'application/pdf', data: f.data };
     }
     return out(p);
   }
@@ -1898,7 +1899,7 @@ function route(method, path, query, body, me) {
       };
     };
     const add = (c) => {
-      const p = { id: nextId(db.policies), criteria: [], joinToken: null, claimSteps: [], claimDocuments: [], claimPdfName: null, memberColumns: ['Phone', 'Note'], eligibilityNote: '', benefits: '', whenToUse: '', ...c, createdAt: nowIso(), updatedAt: nowIso() };
+      const p = { id: nextId(db.policies), criteria: [], joinToken: null, claimSteps: [], claimDocuments: [], claimFiles: [], memberColumns: ['Phone', 'Note'], eligibilityNote: '', benefits: '', whenToUse: '', ...c, createdAt: nowIso(), updatedAt: nowIso() };
       db.policies.push(p);
       return p;
     };
@@ -1935,15 +1936,27 @@ function route(method, path, query, body, me) {
           Object.assign(p, { claimSteps: clean(body.steps), claimDocuments: clean(body.documents), updatedAt: nowIso() });
           return p;
         }
-        if (seg[3] === 'pdf') {
-          if (method === 'PUT') {
+        if (seg[3] === 'files') {
+          db.policyClaimFiles ||= [];
+          p.claimFiles ||= [];
+          if (!seg[4] && method === 'POST') {
+            if (p.claimFiles.length >= 10) throw bad('A policy can have up to 10 claim documents');
             if (!atob(body.data || '').startsWith('%PDF-')) throw bad(`"${body.fileName}" is not a PDF. Only PDF files can be sent`);
-            Object.assign(p, { claimPdfName: body.fileName.trim(), claimPdfData: body.data, updatedAt: nowIso() });
+            const f = { id: nextId(db.policyClaimFiles), policyId: p.id, fileName: body.fileName.trim(), data: body.data, sizeBytes: atob(body.data).length };
+            db.policyClaimFiles.push(f);
+            p.claimFiles = [...p.claimFiles, { id: f.id, fileName: f.fileName, sizeBytes: f.sizeBytes }];
+            p.updatedAt = nowIso();
             return p;
           }
-          if (method === 'DELETE') { Object.assign(p, { claimPdfName: null, claimPdfData: null, updatedAt: nowIso() }); return p; }
-          if (!p.claimPdfData) throw notFound('Claim PDF');
-          return { id: p.id, fileName: p.claimPdfName, contentType: 'application/pdf', data: p.claimPdfData };
+          const f = db.policyClaimFiles.find((x) => x.id === Number(seg[4]) && x.policyId === p.id);
+          if (!f) throw notFound('Claim document');
+          if (method === 'DELETE') {
+            db.policyClaimFiles = db.policyClaimFiles.filter((x) => x !== f);
+            p.claimFiles = p.claimFiles.filter((x) => x.id !== f.id);
+            p.updatedAt = nowIso();
+            return p;
+          }
+          return { id: f.id, fileName: f.fileName, contentType: 'application/pdf', data: f.data };
         }
       }
       if (seg[2] === 'criteria' && method === 'PUT') {

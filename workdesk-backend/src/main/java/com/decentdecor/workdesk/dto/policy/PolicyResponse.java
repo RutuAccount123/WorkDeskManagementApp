@@ -1,5 +1,6 @@
 package com.decentdecor.workdesk.dto.policy;
 
+import com.decentdecor.workdesk.entity.json.ClaimFile;
 import com.decentdecor.workdesk.entity.json.PolicyCriterion;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -24,10 +25,10 @@ public record PolicyResponse(
         List<PolicyCriterion> criteria,
         /** secret part of the share link (/p/{token}); null = sharing is off */
         String joinToken,
-        /** how to claim: steps, documents needed, and the name of the uploaded claim PDF (null = none) */
+        /** how to claim: steps, documents needed, and the uploaded PDF documents */
         List<String> claimSteps,
         List<String> claimDocuments,
-        String claimPdfName,
+        List<ClaimFile> claimFiles,
         /** member list columns besides Name */
         List<String> memberColumns,
         /** what employees see on My policies */

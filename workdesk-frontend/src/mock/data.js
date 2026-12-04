@@ -187,7 +187,7 @@ export const samplePolicies = () => {
   ].map(([policyName, policyNumber, branch, startDate, endDate, annualAmount, peopleCount, sumInsured, holderName, status], i) => ({
     id: i + 1, policyName, policyNumber, branch, startDate, endDate, annualAmount, peopleCount, sumInsured,
     holderCompany: co, holderName, status, reminderEmails: [], criteria: [], joinToken: null,
-    claimSteps: i === 0 ? CLAIM_EXAMPLE.steps : [], claimDocuments: i === 0 ? CLAIM_EXAMPLE.documents : [], claimPdfName: null,
+    claimSteps: i === 0 ? CLAIM_EXAMPLE.steps : [], claimDocuments: i === 0 ? CLAIM_EXAMPLE.documents : [], claimFiles: [],
     memberColumns: i === 0 ? ['Employee code', 'Phone', 'Note'] : ['Phone', 'Note'],
     eligibilityNote: i === 0 ? 'Applicable after 3 months of joining (permanent employees, spouse and 2 children).' : '',
     benefits: i === 0 ? CLAIM_EXAMPLE.benefits.join('\n') : '',

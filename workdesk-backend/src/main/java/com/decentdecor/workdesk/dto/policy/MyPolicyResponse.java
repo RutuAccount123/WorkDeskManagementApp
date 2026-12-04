@@ -1,11 +1,12 @@
 package com.decentdecor.workdesk.dto.policy;
 
+import com.decentdecor.workdesk.entity.json.ClaimFile;
 import java.time.LocalDate;
 import java.util.List;
 
 /**
  * A policy as an employee who is on it sees it (My policies): no amounts, no member list.
- * benefits / whenToUse: one item per line. hasClaimPdf: the insurer's claim PDF can be opened.
+ * benefits / whenToUse: one item per line. claimFiles: the "How to claim" PDFs they can open.
  */
 public record MyPolicyResponse(
         Long id,
@@ -18,5 +19,5 @@ public record MyPolicyResponse(
         List<String> whenToUse,
         List<String> claimSteps,
         List<String> claimDocuments,
-        boolean hasClaimPdf) {
+        List<ClaimFile> claimFiles) {
 }

@@ -44,10 +44,11 @@ export const policyService = {
   removeMember: (id, memberId) => http(`/api/policies/${id}/members/${memberId}`, { method: 'DELETE' }),
   /** How to claim: { steps: [...], documents: [...] }. Returns the policy. */
   saveClaimGuide: (id, steps, documents) => http(`/api/policies/${id}/claim-guide`, { method: 'PUT', body: { steps, documents } }),
-  /** The insurer's own claim PDF: { fileName, data (Base64) }. Returns the policy. */
-  uploadClaimPdf: (id, fileName, data) => http(`/api/policies/${id}/claim-guide/pdf`, { method: 'PUT', body: { fileName, data } }),
-  claimPdf: (id) => http(`/api/policies/${id}/claim-guide/pdf`),
-  removeClaimPdf: (id) => http(`/api/policies/${id}/claim-guide/pdf`, { method: 'DELETE' }),
+  /** Add a claim PDF (claim form, insurer's guide…): { fileName, data (Base64) }. Returns the policy (claimFiles). */
+  uploadClaimFile: (id, fileName, data) => http(`/api/policies/${id}/claim-guide/files`, { method: 'POST', body: { fileName, data } }),
+  /** One claim PDF (Base64 in data). */
+  claimFile: (id, fileId) => http(`/api/policies/${id}/claim-guide/files/${fileId}`),
+  removeClaimFile: (id, fileId) => http(`/api/policies/${id}/claim-guide/files/${fileId}`, { method: 'DELETE' }),
 };
 
 /** The policy share link (/p/:token). No sign-in needed: the token is the permission. */
@@ -65,8 +66,8 @@ export const policyLinkUrl = (token) => `${window.location.origin}/p/${token}`;
 export const myPolicyService = {
   list: () => http('/api/my-policies'),
   get: (id) => http(`/api/my-policies/${id}`),
-  /** The insurer's claim PDF (Base64 in data). */
-  claimPdf: (id) => http(`/api/my-policies/${id}/claim-pdf`),
+  /** One of the policy's claim PDFs (Base64 in data). */
+  claimFile: (id, fileId) => http(`/api/my-policies/${id}/claim-files/${fileId}`),
   /** Eligibility checklists sent to me to fill (waiting ones first), with the reply-by date and the points. */
   requests: () => http('/api/my-policies/requests'),
   /** { confirmed: [true…], documents: [{ criterionIndex, fileName, contentType, data }], phone? } */

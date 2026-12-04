@@ -72,21 +72,104 @@ function download(file) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function insurerPdfFile(policy, load = policyService.claimPdf) {
-  const full = await load(policy.id);
+const MAX_CLAIM_FILES = 10;
+
+/** A "How to claim" PDF as a File, fetched with load(policyId, fileId). */
+async function claimFile(policyId, f, load) {
+  const full = await load(policyId, f.id);
   const bytes = Uint8Array.from(atob(full.data), (c) => c.charCodeAt(0));
-  return new File([bytes], full.fileName || 'claim.pdf', { type: 'application/pdf' });
+  return new File([bytes], full.fileName || f.fileName || 'claim.pdf', { type: 'application/pdf' });
+}
+
+const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/**
+ * The policy's claim PDFs (claim form, insurer's guide...): open, share, and for admins upload / remove.
+ * load(policyId, fileId) fetches one file: the admin or the employee address.
+ */
+export function ClaimFiles({ policy, load = policyService.claimFile, readOnly = false, onChanged }) {
+  const files = policy.claimFiles || [];
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (fn, ok) => {
+    setError(''); setMessage(''); setBusy(true);
+    try { const r = await fn(); if (ok) setMessage(ok(r)); return r; } catch (e) { setError(e.message); return null; } finally { setBusy(false); }
+  };
+  const open = (f) => run(async () => {
+    const url = URL.createObjectURL(await claimFile(policy.id, f, load));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  });
+  const share = (f) => run(async () => shareOrDownload(await claimFile(policy.id, f, load), `${f.fileName}: ${policy.policyName}`),
+    (how) => (how === 'shared' ? 'Shared.' : how === 'cancelled' ? '' : 'PDF downloaded. Send it on WhatsApp or by email.'));
+  const upload = async (list) => {
+    const chosen = [...(list || [])];
+    if (!chosen.length) return;
+    const bad = chosen.find((f) => f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf'));
+    if (bad) { setError(`“${bad.name}” is not a PDF. Only PDF files.`); return; }
+    const big = chosen.find((f) => f.size > MAX_FILE);
+    if (big) { setError(`“${big.name}” is bigger than 5 MB.`); return; }
+    if (files.length + chosen.length > MAX_CLAIM_FILES) { setError(`Up to ${MAX_CLAIM_FILES} documents per policy.`); return; }
+    await run(async () => {
+      let saved = null;
+      for (const f of chosen) {
+        saved = await policyService.uploadClaimFile(policy.id, f.name, await readFileBase64(f));
+        onChanged?.(saved);
+      }
+      return saved;
+    }, () => (chosen.length === 1 ? `“${chosen[0].name}” uploaded.` : `${chosen.length} documents uploaded.`));
+  };
+  const remove = async (f) => {
+    if (!window.confirm(`Remove “${f.fileName}”?`)) return;
+    const saved = await run(() => policyService.removeClaimFile(policy.id, f.id), () => 'Removed.');
+    if (saved) onChanged?.(saved);
+  };
+
+  if (readOnly && !files.length) return null;
+  return (
+    <div className="claim-files">
+      <div className="claim-files-head">
+        <strong>Claim documents (PDF)</strong>
+        {!readOnly && files.length < MAX_CLAIM_FILES && (
+          <label className={`btn ghost small claim-upload ${busy ? 'disabled' : ''}`}>
+            {busy ? 'Uploading…' : '+ Upload PDF'}
+            <input type="file" accept="application/pdf,.pdf" multiple hidden disabled={busy}
+              onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+          </label>
+        )}
+      </div>
+      {files.length ? (
+        <ul className="claim-file-list">
+          {files.map((f) => (
+            <li key={f.id}>
+              <button type="button" className="link-btn claim-file-name" disabled={busy} onClick={() => open(f)} title={`Open ${f.fileName}`}>
+                📄 {f.fileName}
+              </button>
+              <small className="muted">{sizeText(f.sizeBytes)}</small>
+              <span className="row claim-file-actions">
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => open(f)}>View</button>
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => share(f)}>Share</button>
+                {!readOnly && <button type="button" className="link-btn danger" disabled={busy} onClick={() => remove(f)}>Remove</button>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted small">None yet. Upload the claim form, the insurer’s claim guide or any other document (PDF, up to 5 MB each). Employees on this policy can open them.</p>}
+      {message && <p className="notice" role="status">{message}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
 }
 
 /**
- * "How to claim" window: the steps and documents, shared as a PDF; admins can edit them and upload the insurer's PDF.
- * readOnly (employees, My policies): only view and share; loadInsurerPdf: how to fetch the insurer's PDF;
- * hasInsurerPdf: whether there is one (when the policy has no claimPdfName).
+ * "How to claim" window: the steps and documents, shared as a PDF; admins can edit them and upload claim PDFs.
+ * readOnly (employees, My policies): only view and share; loadFile(policyId, fileId): how to fetch a claim PDF.
  */
-export default function ClaimGuide({ policy, onClose, onChanged, readOnly = false, loadInsurerPdf, hasInsurerPdf }) {
+export default function ClaimGuide({ policy, onClose, onChanged, readOnly = false, loadFile }) {
   const empty = !policy.claimSteps.length && !policy.claimDocuments.length;
   const [editing, setEditing] = useState(empty && !readOnly);
-  const insurerName = policy.claimPdfName || (hasInsurerPdf ? 'Insurer’s claim PDF' : null);
   const [steps, setSteps] = useState(policy.claimSteps.join('\n'));
   const [documents, setDocuments] = useState(policy.claimDocuments.join('\n'));
   const [error, setError] = useState('');
@@ -103,27 +186,8 @@ export default function ClaimGuide({ policy, onClose, onChanged, readOnly = fals
     const saved = await run(() => policyService.saveClaimGuide(policy.id, lines(steps), lines(documents)), () => 'Saved.');
     if (saved) { onChanged(saved); setEditing(false); }
   };
-  const uploadPdf = async (file) => {
-    if (!file) return;
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) { setError('Only PDF files.'); return; }
-    if (file.size > MAX_FILE) { setError('The PDF must be 5 MB or smaller.'); return; }
-    const saved = await run(async () => policyService.uploadClaimPdf(policy.id, file.name, await readFileBase64(file)), () => `“${file.name}” uploaded.`);
-    if (saved) onChanged(saved);
-  };
-  const removePdf = async () => {
-    if (!window.confirm(`Remove “${policy.claimPdfName}”?`)) return;
-    const saved = await run(() => policyService.removeClaimPdf(policy.id), () => 'PDF removed.');
-    if (saved) onChanged(saved);
-  };
   const result = (how) => (how === 'shared' ? 'Shared.' : how === 'cancelled' ? '' : 'PDF downloaded. Send it on WhatsApp or by email.');
   const shareGuide = () => run(() => shareOrDownload(claimGuidePdf(policy), `How to claim: ${policy.policyName}`), result);
-  const shareInsurer = () => run(async () => shareOrDownload(await insurerPdfFile(policy, loadInsurerPdf), `Claim PDF: ${policy.policyName}`), result);
-  const openInsurer = () => run(async () => {
-    const url = URL.createObjectURL(await insurerPdfFile(policy, loadInsurerPdf));
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  });
-
   return (
     <Modal title={`How to claim: ${policy.policyName}`} onClose={onClose}>
       {editing ? (
@@ -161,22 +225,7 @@ export default function ClaimGuide({ policy, onClose, onChanged, readOnly = fals
           </div>
           <p className="hint">“Share as PDF” opens your phone’s share list (WhatsApp, email…). On a computer the PDF is downloaded, ready to attach.</p>
 
-          {(!readOnly || insurerName) && (
-          <div className="claim-insurer">
-            <strong>Insurer’s claim PDF</strong>
-            {insurerName ? (
-              <span className="row">
-                <button type="button" className="link-btn" onClick={openInsurer}>📄 {insurerName}</button>
-                <button type="button" className="btn ghost small" disabled={busy} onClick={shareInsurer}>Share</button>
-                {!readOnly && <button type="button" className="link-btn danger" onClick={removePdf}>Remove</button>}
-              </span>
-            ) : <span className="muted small">None. Upload the insurer’s claim form or guide (PDF, up to 5 MB).</span>}
-            {!readOnly && <label className="btn ghost small claim-upload">
-              {policy.claimPdfName ? 'Replace PDF' : 'Upload PDF'}
-              <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { uploadPdf(e.target.files?.[0]); e.target.value = ''; }} />
-            </label>}
-          </div>
-          )}
+          <ClaimFiles policy={policy} readOnly={readOnly} onChanged={onChanged} {...(loadFile ? { load: loadFile } : {})} />
           {message && <p className="notice" role="status">{message}</p>}
           {error && <p className="error" role="alert">{error}</p>}
         </div>
