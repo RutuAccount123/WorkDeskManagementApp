@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { myPolicyService } from '@/services/index.js';
 import ClaimGuide from './ClaimGuide.jsx';
 import { MyPolicyRequests } from './PolicyInvites.jsx';
-import { cardTone, day, expiry, policyYear } from './policyFormat.js';
+import { cardTone, day, policyYear } from './policyFormat.js';
 
 /** My policies: the insurance policies the signed-in person is covered by, as cards. */
 export default function MyPoliciesPage() {
@@ -41,23 +41,15 @@ export default function MyPoliciesPage() {
         <p className="empty">You are not on any policy yet. If you should be, ask HR / the admin to add you to the policy’s member list with your name and employee code.</p>
       ) : (
         <ul className="policy-cards">
-          {list.map((p) => {
-            const ends = expiry(p.endDate);
-            return (
-              <li key={p.id}>
-                <button className={`policy-card tone-${cardTone(p)}`} title={p.policyName} onClick={() => navigate(`/my-policies/${p.id}`)}>
-                  <span className="policy-card-year">{policyYear(p)}</span>
-                  <strong className="policy-card-title">{p.policyName}</strong>
-                  {p.eligibilityNote && <span className="muted small policy-card-note">{p.eligibilityNote}</span>}
-                  <span className="policy-card-due">
-                    <small>Valid till</small>
-                    <b>{day(p.endDate)}</b>
-                  </span>
-                  {ends?.tone && <span className="policy-card-end">{ends.text}</span>}
-                </button>
-              </li>
-            );
-          })}
+          {list.map((p) => (
+            <li key={p.id}>
+              <button className={`policy-card tone-${cardTone(p)}`} title={p.policyName} onClick={() => navigate(`/my-policies/${p.id}`)}>
+                <span className="policy-card-year">{policyYear(p)}</span>
+                <strong className="policy-card-title">{p.policyName}</strong>
+                {p.eligibilityNote && <span className="muted small policy-card-note">{p.eligibilityNote}</span>}
+              </button>
+            </li>
+          ))}
         </ul>
       )}
       </>}
