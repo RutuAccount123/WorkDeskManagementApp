@@ -33,7 +33,8 @@ export default function TaskForm({ task, onClose, onSaved, defaultAssigneeId }) 
     reviewerId: task ? String(task.reviewer?.id || NO_REVIEW)
       : String(defaultAssigneeId || user.id) === String(user.id) ? NO_REVIEW : String(user.id),
     priority: task?.priority || 'MEDIUM',
-    dueDate: toLocalInput(task?.dueAt).slice(0, 10),
+    // a new task is due today at 18:30 by default (like Add my work)
+    dueDate: task ? toLocalInput(task.dueAt).slice(0, 10) : isoDay(),
     dueTime: toLocalInput(task?.dueAt).slice(11, 16) || '18:30',
     showDaily: !!task?.showDaily,   // show in To do every day until the due date
     repeat: 'ONCE',

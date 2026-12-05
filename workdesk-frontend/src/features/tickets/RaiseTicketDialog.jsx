@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { employeeService, ticketService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 import Modal from '@/components/ui/Modal.jsx';
+import EmployeePicker from '@/components/ui/EmployeePicker.jsx';
 
 /**
  * Raise a ticket on a task: choose who should help and say what is needed.
@@ -49,14 +50,9 @@ export default function RaiseTicketDialog({
       <form className="form" onSubmit={submit}>
         <p className="muted small">{intro || `Need help with “${task?.title}”? The person you choose is notified, can open this task and replies to your ticket.`}</p>
         {onlyAdmins && people.length === 0 && !error && <p className="muted small">No admin is available to receive this ticket.</p>}
-        <label>{onlyAdmins ? 'Send to admin' : 'Assign ticket to'}
-          <select value={assignedToId} onChange={(e) => setAssignedToId(e.target.value)} required autoFocus disabled={busy}>
-            <option value="">{onlyAdmins ? 'Choose an admin…' : 'Choose a person…'}</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>{p.fullName}{p.department ? ` · ${p.department}` : ''}</option>
-            ))}
-          </select>
-        </label>
+        {/* search by name or department, then pick one person */}
+        <EmployeePicker legend={onlyAdmins ? 'Send to admin' : 'Assign ticket to'} people={people} multiple={false}
+          selectedIds={assignedToId ? [assignedToId] : []} onToggle={(id) => setAssignedToId(String(id))} disabled={busy} />
         <label>Note
           <textarea rows={4} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} required disabled={busy}
             placeholder="What is the problem, and what do you need from them?" />

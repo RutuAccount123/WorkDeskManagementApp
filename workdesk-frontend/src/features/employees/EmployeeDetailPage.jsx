@@ -68,7 +68,7 @@ export default function EmployeeDetail() {
           </div>
         </div>
         <div className="row">
-          <Link className="btn ghost" to={`/tasks?assigneeId=${emp.id}&status=all`}>All their tasks</Link>
+          <Link className="btn ghost" to={`/tasks?scope=all&assigneeId=${emp.id}`}>All their tasks</Link>
           {emp.active && isFullAdmin && <button className="btn primary" onClick={() => setAssigning(true)}>Assign a task</button>}
         </div>
       </header>

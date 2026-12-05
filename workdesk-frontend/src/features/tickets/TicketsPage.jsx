@@ -20,7 +20,7 @@ export default function TicketsPage() {
   const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const scope = params.get('scope') || 'assigned';
-  const status = params.has('status') ? params.get('status') : 'OPEN';
+  const status = params.get('status') ?? '';   // Tickets opens on All (open and done)
   const focusId = Number(params.get('ticket')) || null;   // opened from a ticket's task: show that ticket
   const [tickets, setTickets] = useState(null);
   const [error, setError] = useState('');
@@ -59,7 +59,7 @@ export default function TicketsPage() {
         <div className="segmented" role="tablist" aria-label="Ticket status">
           {STATUSES.map((s) => (
             <button key={s.key || 'all'} role="tab" aria-selected={status === s.key} className={status === s.key ? 'on' : ''}
-              onClick={() => setParam('status', s.key, 'OPEN')}>
+              onClick={() => setParam('status', s.key, '')}>
               {s.label}
             </button>
           ))}

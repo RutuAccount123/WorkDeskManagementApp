@@ -285,13 +285,13 @@ describe('leave on My work', () => {
 describe('tasks page layout', () => {
   it('everything shows as columns; one group picked (e.g. Overdue from the dashboard) shows as rows', async () => {
     tokenStore.set('mock-1');
-    const first = start('/tasks');
+    const first = start('/tasks?scope=all');
     await waitFor(() => expect(document.querySelector('.lanes')).not.toBeNull());
     expect(document.querySelector('.lanes.lanes-columns')).not.toBeNull();
     first.unmount();
 
     tokenStore.set('mock-1');
-    start('/tasks?overdue=1');
+    start('/tasks?scope=all&overdue=1');
     await waitFor(() => expect(document.querySelector('.lanes, .empty')).not.toBeNull());
     expect(document.querySelector('.lanes-columns')).toBeNull();
     expect(document.querySelector('.task-list-cards')).not.toBeNull();
@@ -304,10 +304,10 @@ describe('admin dashboard stat cards', () => {
     start('/');
     await screen.findByRole('heading', { level: 1, name: /Good morning|Good afternoon|Good evening/ });
 
-    expect(screen.getByRole('link', { name: /Overdue/ })).toHaveAttribute('href', '/tasks?overdue=1');
-    expect(screen.getByRole('link', { name: /Due today/ })).toHaveAttribute('href', '/tasks?dueToday=1');
-    expect(screen.getByRole('link', { name: /Waiting for review/ })).toHaveAttribute('href', '/tasks?status=SUBMITTED');
-    expect(screen.getByRole('link', { name: /Done this week/ })).toHaveAttribute('href', '/tasks?status=COMPLETED&completedThisWeek=1');
+    expect(screen.getByRole('link', { name: /Overdue/ })).toHaveAttribute('href', '/tasks?scope=all&status=open&overdue=1');
+    expect(screen.getByRole('link', { name: /Due today/ })).toHaveAttribute('href', '/tasks?scope=all&status=open&dueToday=1');
+    expect(screen.getByRole('link', { name: /Waiting for review/ })).toHaveAttribute('href', '/tasks?scope=all&status=SUBMITTED');
+    expect(screen.getByRole('link', { name: /Done this week/ })).toHaveAttribute('href', '/tasks?scope=all&status=COMPLETED&completedThisWeek=1');
   });
 
   it('admins can open a separate personal dashboard without changing the company dashboard', async () => {
@@ -385,6 +385,9 @@ describe('permissions in the screens', () => {
     await user.type(within(dialog).getByLabelText('Title'), 'Scoped department task');
     await user.click(within(assign).getByRole('checkbox', { name: new RegExp(assignee.fullName) }));
     await user.click(within(dialog).getByRole('button', { name: 'Assign task' }));
+    // Tasks opens on "Assigned to me"; the new task belongs to someone else, so it shows under Everyone
+    expect(screen.getByRole('tab', { name: 'Assigned to me' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'Everyone' }));
     expect(await screen.findByText('Scoped department task')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add my work' })).not.toBeInTheDocument();
   });
@@ -639,7 +642,7 @@ describe('permissions in the screens', () => {
 
   it('the Tasks page shows at most 5 cards in each lane', async () => {
     tokenStore.set('mock-1');   // admin: sees everyone's tasks
-    start('/tasks?status=all');
+    start('/tasks?scope=all');
     await screen.findByRole('heading', { level: 1, name: 'Tasks' });
     await waitFor(() => expect(document.querySelectorAll('.lane').length).toBeGreaterThan(0));
     document.querySelectorAll('.lane').forEach((lane) => {

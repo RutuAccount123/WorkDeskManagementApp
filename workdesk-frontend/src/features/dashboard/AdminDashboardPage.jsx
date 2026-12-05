@@ -77,13 +77,13 @@ export default function Overview() {
       {error && <p className="error">{error}</p>}
 
       <div className="stats">
-        <Stat value={stats?.pending} label="Waiting on ticket" tone="pending" icon="ticket" to={isAdmin ? '/tasks?status=pending' : undefined} />
-        <Stat value={stats?.overdue} label="Overdue" tone="overdue" icon="alert" to={isAdmin ? '/tasks?overdue=1' : undefined} />
-        <Stat value={stats?.dueToday} label="Due today" tone="today" icon="clock" to={isAdmin ? '/tasks?dueToday=1' : undefined} />
+        <Stat value={stats?.pending} label="Waiting on ticket" tone="pending" icon="ticket" to={isAdmin ? '/tasks?scope=all&status=pending' : undefined} />
+        <Stat value={stats?.overdue} label="Overdue" tone="overdue" icon="alert" to={isAdmin ? '/tasks?scope=all&status=open&overdue=1' : undefined} />
+        <Stat value={stats?.dueToday} label="Due today" tone="today" icon="clock" to={isAdmin ? '/tasks?scope=all&status=open&dueToday=1' : undefined} />
         {isAdmin
-          ? <Stat value={stats?.awaitingReview} label="Waiting for review" tone="review" icon="review" to="/tasks?status=SUBMITTED" />
+          ? <Stat value={stats?.awaitingReview} label="Waiting for review" tone="review" icon="review" to="/tasks?scope=all&status=SUBMITTED" />
           : <Stat value={stats?.inProgress} label="In progress" tone="progress" icon="tasks" />}
-        <Stat value={stats?.completedThisWeek} label="Done this week" tone="done" icon="check" to={isAdmin ? '/tasks?status=COMPLETED&completedThisWeek=1' : undefined} />
+        <Stat value={stats?.completedThisWeek} label="Done this week" tone="done" icon="check" to={isAdmin ? '/tasks?scope=all&status=COMPLETED&completedThisWeek=1' : undefined} />
       </div>
 
       {isAdmin && <TeamOverview refreshKey={tasks} onOpen={setOpenId} employees={employees}
@@ -103,7 +103,7 @@ export default function Overview() {
             {tasks === null ? <p className="muted">Loading…</p> :
               <TaskBoard tasks={tasks.filter((t) => t.status !== 'SUBMITTED')} onOpen={setOpenId} showAssignee
                 lanes={['pending', 'overdue', 'today']} maxPerLane={6}
-                moreLink={(lane) => (lane === 'overdue' ? '/tasks?overdue=1' : lane === 'pending' ? '/tasks?status=pending' : '/tasks')}
+                moreLink={(lane) => (lane === 'overdue' ? '/tasks?scope=all&status=open&overdue=1' : lane === 'pending' ? '/tasks?scope=all&status=pending' : '/tasks?scope=all&status=open')}
                 emptyText="Nothing pending, overdue or due today." />}
           </section>
           <section className="panel">

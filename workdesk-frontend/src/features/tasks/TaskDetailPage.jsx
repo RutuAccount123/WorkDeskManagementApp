@@ -120,7 +120,7 @@ export default function TaskDetailPage() {
   if (!task) {
     return (
       <div className="page">
-        <button className="link-btn back-link" onClick={() => navigate(-1)}>‹ Back</button>
+        <button className="back-arrow" onClick={() => navigate(-1)} aria-label="Back" title="Back"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 5l-7 7 7 7" /></svg></button>
         <p className={error ? 'error' : 'muted'}>{error || 'Loading…'}</p>
       </div>
     );
@@ -142,7 +142,7 @@ export default function TaskDetailPage() {
 
   return (
     <div className="page task-page">
-      <button className="link-btn back-link" onClick={() => navigate(-1)}>‹ Back</button>
+      <button className="back-arrow" onClick={() => navigate(-1)} aria-label="Back" title="Back"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 5l-7 7 7 7" /></svg></button>
 
       <header className="task-page-head">
         <div>

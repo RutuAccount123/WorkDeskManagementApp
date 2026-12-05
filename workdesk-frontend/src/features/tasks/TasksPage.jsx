@@ -38,8 +38,8 @@ export default function Tasks() {
   const [deleting, setDeleting] = useState(false);
   const [selectMode, setSelectMode] = useState(false);   // admins: pick several tasks to delete
 
-  const scope = params.get('scope') || (isAdmin ? 'all' : 'assigned');
-  const view = params.get('status') || 'open';
+  const scope = params.get('scope') || 'assigned';   // Tasks opens on "Assigned to me"
+  const view = params.get('status') || 'all';         // … showing All statuses
   const assigneeId = params.get('assigneeId') || '';
   const priority = params.get('priority') || '';
   const overdue = params.get('overdue') === '1';
@@ -160,7 +160,7 @@ export default function Tasks() {
       <div className="scope-tabs" role="tablist" aria-label="Whose tasks">
         {SCOPES.filter((sc) => isAdmin || !sc.adminOnly).map((sc) => (
           <button key={sc.key} role="tab" aria-selected={scope === sc.key} className={scope === sc.key ? 'on' : ''}
-            onClick={() => setParam('scope', sc.key === (isAdmin ? 'all' : 'assigned') ? '' : sc.key)}>
+            onClick={() => setParam('scope', sc.key === 'assigned' ? '' : sc.key)}>
             {sc.label}
           </button>
         ))}
@@ -170,7 +170,7 @@ export default function Tasks() {
         <div className="segmented" role="tablist" aria-label="Status">
           {STATUS_VIEWS.map((v) => (
             <button key={v.key} role="tab" aria-selected={view === v.key}
-              className={view === v.key ? 'on' : ''} onClick={() => setParam('status', v.key === 'open' ? '' : v.key)}>
+              className={view === v.key ? 'on' : ''} onClick={() => setParam('status', v.key === 'all' ? '' : v.key)}>
               {v.label}
             </button>
           ))}
