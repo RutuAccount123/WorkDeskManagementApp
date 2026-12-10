@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { leaveService, taskService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
@@ -132,10 +133,12 @@ export default function LeaveTasksPanel({ refreshKey, onChanged }) {
           <h2 className="section-title">My leave</h2>
           <p className="muted small">
             {onLeaveNow ? <strong>You are on leave today. </strong> : null}
-            No repeating tasks are created for you on leave days.{!isAdmin && ' Only an admin can change or remove a leave.'}
+            No repeating tasks are created for you on leave days.{!isAdmin && ' Approved leave shows here. Only an admin can change or remove a leave.'}
           </p>
         </div>
-        {!adding && <button className="btn ghost small" onClick={() => setAdding(true)}>+ Add leave</button>}
+        {isAdmin
+          ? !adding && <button className="btn ghost small" onClick={() => setAdding(true)}>+ Add leave</button>
+          : <Link className="btn ghost small" to="/leave">Apply for leave</Link>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {message && <p className="success" role="status">{message}</p>}
@@ -145,8 +148,8 @@ export default function LeaveTasksPanel({ refreshKey, onChanged }) {
       {upcoming.length > 0 && (
         <ul className="leave-list">
           {upcoming.map((l) => (
-            <li key={l.id}>
-              <span><strong>{dayText(l)}</strong>{l.reason && <span className="muted"> · {l.reason}</span>}</span>
+            <li key={l.id} className="leave-approved">
+              <span><span className="lr-chip lr-approved">On leave</span> <strong>{dayText(l)}</strong>{l.reason && <span className="muted"> · {l.reason}</span>}</span>
               {!isAdmin && <button className="link-btn" onClick={() => { setMessage(''); setAsking(l); }}>Ask admin to change</button>}
             </li>
           ))}

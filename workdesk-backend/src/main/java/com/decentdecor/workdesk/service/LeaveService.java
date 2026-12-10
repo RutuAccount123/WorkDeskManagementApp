@@ -5,10 +5,8 @@ import com.decentdecor.workdesk.dto.leave.LeaveResponse;
 import com.decentdecor.workdesk.entity.Employee;
 import com.decentdecor.workdesk.entity.EmployeeLeave;
 import com.decentdecor.workdesk.entity.enums.NotificationType;
-import com.decentdecor.workdesk.entity.enums.Role;
 import com.decentdecor.workdesk.entity.enums.TaskStatus;
 import com.decentdecor.workdesk.exception.BadRequestException;
-import com.decentdecor.workdesk.exception.ForbiddenException;
 import com.decentdecor.workdesk.exception.NotFoundException;
 import com.decentdecor.workdesk.mapper.EmployeeMapper;
 import com.decentdecor.workdesk.repository.EmployeeLeaveRepository;
@@ -28,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Personal leave.
- *  - employees add their own leave (today or later); admins add it for anyone they can access
+ *  - employees apply for leave (LeaveRequestService); it is added here once the leave approver approves it.
+ *    Admins add leave directly for anyone they can access
  *  - only admins edit or remove it (department admins: people in their departments); an employee who needs a change
  *    raises a ticket about the leave to an admin
  *  - everyone can see their own; admins see the people they can access
@@ -38,6 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class LeaveService {
+    /** A half-day leave: the first half ends and the second half starts at this time. */
+    public static final java.time.LocalTime HALF_DAY_SPLIT = java.time.LocalTime.of(14, 0);
+
     private static final long MAX_DAYS = 366;
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
@@ -81,22 +83,19 @@ public class LeaveService {
         return found.stream().map(this::toResponse).toList();
     }
 
-    /** POST /api/leaves — employees: their own, from today on. Admins: anyone they can access, any dates. */
+    /**
+     * POST /api/leaves — admins only: leave for anyone they can access, any dates. Employees apply for leave instead
+     * (Leave tab); it is added when the leave approver approves it.
+     */
     @Transactional
     public LeaveResponse create(CurrentUser user, LeaveRequest req) {
         Employee me = people.me(user);
-        Employee who;
-        if (me.isAdmin()) {
-            who = people.visibleToAdmin(me, req.employeeId());
-        } else {
-            if (!me.getId().equals(req.employeeId())) throw new ForbiddenException("You can add leave only for yourself");
-            who = me;
+        if (!me.isAdmin()) {
+            throw new BadRequestException("Apply for leave from the Leave tab. It is added once it is approved");
         }
+        Employee who = people.visibleToAdmin(me, req.employeeId());
         LocalDate start = OfficeTime.parseDate(req.startDate(), "start date");
         LocalDate end = OfficeTime.parseDate(req.endDate(), "end date");
-        if (!me.isAdmin() && start.isBefore(time.today())) {
-            throw new BadRequestException("Leave starts today or later. For earlier days, ask an admin");
-        }
         check(who, start, end, null);
 
         EmployeeLeave l = new EmployeeLeave();
@@ -111,13 +110,34 @@ public class LeaveService {
         if (!who.getId().equals(me.getId())) {
             notifications.send(who, null, NotificationType.LEAVE_ADDED, me.getFullName() + " added your leave: " + range(l)
                     + ". Repeating tasks are not created on these days; tasks due then wait for you to decide.");
-        } else if (!me.isAdmin()) {
-            String msg = me.getFullName() + " added leave: " + range(l) + (l.getReason().isEmpty() ? "" : " (" + l.getReason() + ")");
-            employeesRepo.findByRoleAndActiveTrue(Role.ADMIN).stream()
-                    .filter(a -> people.canViewDepartment(a, who.getDepartment()))
-                    .forEach(a -> notifications.send(a, null, NotificationType.LEAVE_ADDED, msg));
         }
         return toResponse(l);
+    }
+
+    /**
+     * A leave request was approved: add the leave for the person (same rules as adding it: no overlap, at most
+     * 366 days), and drop the repeating copies already made for those days.
+     */
+    @Transactional
+    public EmployeeLeave addApproved(Employee who, Employee by, LocalDate start, LocalDate end, String reason) {
+        return addApproved(who, by, start, end, reason, null);
+    }
+
+    /** The same, for half a day: FIRST is from the start of the day to 14:00, SECOND from 14:00 to the end of the day. */
+    @Transactional
+    public EmployeeLeave addApproved(Employee who, Employee by, LocalDate start, LocalDate end, String reason, String halfDay) {
+        check(who, start, end, null);
+        EmployeeLeave l = new EmployeeLeave();
+        l.setEmployee(who);
+        l.setCreatedBy(by);
+        l.setCreatedAt(time.now());
+        String text = Texts.trimToEmpty(reason);
+        apply(l, start, end, text.length() > 300 ? text.substring(0, 299) + "…" : text);   // the leave keeps 300 characters
+        if ("FIRST".equals(halfDay)) l.setEndsAt(time.at(start, HALF_DAY_SPLIT));
+        if ("SECOND".equals(halfDay)) l.setStartsAt(time.at(start, HALF_DAY_SPLIT));
+        l = leaves.saveAndFlush(l);
+        tasks.deleteCopiesForAssigneeBetween(who.getId(), TaskStatus.TODO, l.getStartsAt(), l.getEndsAt());
+        return l;
     }
 
     /** PUT /api/leaves/{id} — admins only. Days no longer on leave get their repeating copies again. */

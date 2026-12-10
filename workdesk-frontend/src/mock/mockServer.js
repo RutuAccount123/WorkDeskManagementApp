@@ -914,6 +914,7 @@ function route(method, path, query, body, me) {
     if (method === 'POST') { buildPolicyRequest(p, body); return null; }
   }
 
+  // ----- vendor feedback: vendors fill it from the shared link / QR code (no sign-in); only full admins see it
   // ----- shareable FMS form links: no sign-in, the token is the permission
   if (seg[0] === 'public' && seg[1] === 'forms' && seg[2] && !seg[3]) {
     const linkPart = decodeURIComponent(seg[2]); // "site-enquiry-k3X9pQ2mZa": only the code after the last "-" counts
@@ -1772,15 +1773,12 @@ function route(method, path, query, body, me) {
   if (seg[0] === 'my-policies') {
     const meE = db.employees.find((e) => e.id === me.id);
     const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
-    const codeCol = /^(emp(loyee)?\.?\s*(code|id|no\.?|number))$/i;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const inForce = (p) => !['cancelled', 'expired'].includes((p.status || '').toLowerCase())
       && (!p.endDate || new Date(`${p.endDate}T00:00`) >= today);
-    const code = norm(meE?.employeeCode);
-    const mineIds = new Set(code ? (db.policyMembers || [])
-      .filter((m) => m.fullName.trim().toLowerCase() === (meE?.fullName || '').trim().toLowerCase()
-        && Object.entries(m.fields || {}).some(([k, v]) => codeCol.test(k.trim()) && norm(v) === code))
-      .map((m) => m.policyId) : []);
+    // a policy is mine when a member has my name (capitals and spaces ignored); the employee code is not checked
+    const name = norm(meE?.fullName);
+    const mineIds = new Set(name ? (db.policyMembers || []).filter((m) => norm(m.fullName) === name).map((m) => m.policyId) : []);
     const lines = (t) => String(t || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const out = (p) => ({
       id: p.id, policyName: p.policyName, policyNumber: p.policyNumber, startDate: p.startDate, endDate: p.endDate,
@@ -2141,6 +2139,254 @@ function route(method, path, query, body, me) {
   }
 
   // ----- personal leave: admins add / remove; everyone sees their own
+  // ----- leave requests: apply; the one leave approver (chosen by a main admin) approves or rejects; approving adds the leave
+  if (seg[0] === 'leave-requests') {
+    db.leaveRequests ||= [];
+    db.leaves ||= [];
+    const approver = db.leaveApproverId ? db.employees.find((e) => e.id === db.leaveApproverId && e.active) : null;
+    const iAmApprover = !!approver && approver.id === me.id;
+    const dayFmt = (d) => new Date(`${d}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const range = (r) => (r.startDate === r.endDate ? dayFmt(r.startDate) : `${dayFmt(r.startDate)} to ${dayFmt(r.endDate)}`);
+    const plural = (n) => (n === 0.5 ? 'half a day' : `${n} day${n === 1 ? '' : 's'}`);
+    const amountOf = (r) => (r.halfDay ? 0.5 : r.days);
+    const amountText = (r) => (r.halfDay ? `half a day (${r.halfDay.toLowerCase()} half)` : plural(r.days));
+    const sundayOf = (iso) => { const x = new Date(`${iso}T00:00`); x.setDate(x.getDate() + ((7 - x.getDay()) % 7)); return localDay(x); };
+    const out = (r) => ({
+      id: r.id, employee: empRef(r.employeeId), startDate: r.startDate, endDate: r.endDate, days: amountOf(r), reason: r.reason, halfDay: r.halfDay || null,
+      status: r.status, approver: r.approverId ? empRef(r.approverId) : null, decidedBy: r.decidedById ? empRef(r.decidedById) : null,
+      decidedAt: r.decidedAt || null, decisionNote: r.decisionNote || '', createdAt: r.createdAt,
+      reporting: r.reportingId ? empRef(r.reportingId) : null, reportingStatus: r.reportingStatus || null,
+      reportingDecidedAt: r.reportingDecidedAt || null, reportingNote: r.reportingNote || '',
+      step: r.status !== 'PENDING' ? null : (r.reportingStatus === 'PENDING' ? 'REPORTING' : 'APPROVER'),
+      handover: r.handoverId ? empRef(r.handoverId) : null,
+      leaveType: r.leaveType || 'UNPAID', workingSunday: r.leaveType === 'WEEKLY_OFF' ? sundayOf(r.startDate) : null,
+    });
+    // paid leave: 1 on the 6-month date after joining, then 1 more each month on that date; unused ones add up
+    const addMonths = (iso, n) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      const last = new Date(y, m - 1 + n + 1, 0).getDate();
+      return localDay(new Date(y, m - 1 + n, Math.min(d, last)));
+    };
+    const paidFrom = (j) => (j ? addMonths(j, 6) : null);
+    const earned = (j, asOf) => { if (!j) return 0; let n = 0; while (addMonths(j, 6 + n) <= asOf) n += 1; return n; };
+    const live = (empId) => db.leaveRequests.filter((x) => x.employeeId === empId && (x.status === 'PENDING' || x.status === 'APPROVED'));
+    const paidUsed = (empId) => live(empId).filter((x) => x.leaveType === 'PAID').reduce((n, x) => n + amountOf(x), 0);
+    const balanceOf = (e) => {
+      const today = localDay(new Date());
+      const all = db.leaveRequests.filter((x) => x.employeeId === e.id);
+      const ok = all.filter((x) => x.status === 'APPROVED');
+      const got = earned(e.joiningDate, today); const used = paidUsed(e.id);
+      return {
+        employee: empRef(e.id), joiningDate: e.joiningDate || null, paidFrom: paidFrom(e.joiningDate), earned: got, used, balance: got - used,
+        nextPaidOn: e.joiningDate ? addMonths(e.joiningDate, 6 + got) : null,
+        paidTaken: ok.filter((x) => x.leaveType === 'PAID').reduce((n, x) => n + amountOf(x), 0),
+        unpaidDays: ok.filter((x) => (x.leaveType || 'UNPAID') === 'UNPAID').reduce((n, x) => n + amountOf(x), 0),
+        weeklyOffs: ok.filter((x) => x.leaveType === 'WEEKLY_OFF').length,
+        waiting: all.filter((x) => x.status === 'PENDING').length,
+      };
+    };
+    const typeName = (t) => (t === 'PAID' ? 'paid leave' : t === 'WEEKLY_OFF' ? 'a weekly off' : 'unpaid leave');
+    if (seg[1] === 'balance' && method === 'GET') return balanceOf(me);
+    if (seg[1] === 'year' && method === 'GET') {
+      let e = me;
+      const wantedId = query.get('employeeId') ? Number(query.get('employeeId')) : null;
+      if (wantedId && wantedId !== me.id) {
+        if (!isFullAdmin && !iAmApprover) throw forbidden('You can see only your own leave record');
+        e = empById(wantedId);
+        if (!e) throw notFound('Employee');
+      }
+      const today = localDay(new Date());
+      const y = Number(query.get('year')) || new Date().getFullYear();
+      const j = e.joiningDate || null;
+      const pad = (v) => String(v).padStart(2, '0');
+      const yearHolidays = (db.holidays || []).filter((h) => h.date.startsWith(`${y}-`));
+      const paidDays = [];
+      const z = () => Array(13).fill(0);
+      const paid = z(); const unpaid = z(); const offs = z(); const hol = z();
+      db.leaveRequests.filter((x) => x.employeeId === e.id && x.status === 'APPROVED').forEach((x) => {
+        if (x.leaveType === 'WEEKLY_OFF') { if (x.startDate.startsWith(`${y}-`)) offs[Number(x.startDate.slice(5, 7))] += 1; return; }
+        for (let d = new Date(`${x.startDate}T00:00`); localDay(d) <= x.endDate; d.setDate(d.getDate() + 1)) {
+          const iso = localDay(d);
+          if (d.getDay() === 0 || holidayOn(iso)) continue;
+          const part = x.halfDay ? 0.5 : 1;
+          if (x.leaveType === 'PAID') paidDays.push([iso, part]);
+          if (d.getFullYear() !== y) continue;
+          (x.leaveType === 'PAID' ? paid : unpaid)[d.getMonth() + 1] += part;
+        }
+      });
+      yearHolidays.forEach((h) => { hol[Number(h.date.slice(5, 7))] += 1; });
+      const months = [];
+      for (let m = 1; m <= 12; m += 1) {
+        const first = `${y}-${pad(m)}-01`;
+        const last = `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`;
+        const dayBefore = localDay(new Date(y, m - 1, 0));
+        months.push({
+          month: m, beforeJoining: !!j && last < j, future: first > today, holidays: hol[m],
+          paidEarned: earned(j, last) - earned(j, dayBefore), paidTaken: paid[m], unpaidDays: unpaid[m], weeklyOffs: offs[m],
+          balanceEnd: earned(j, last) - paidDays.filter(([d]) => d <= last).reduce((t, [, v]) => t + v, 0),
+        });
+      }
+      const sum = (k) => months.reduce((t, m) => t + m[k], 0);
+      return {
+        employee: empRef(e.id), year: y, joiningDate: j, paidFrom: paidFrom(j), holidays: yearHolidays.length,
+        paidEarned: sum('paidEarned'), paidTaken: sum('paidTaken'), unpaidDays: sum('unpaidDays'), weeklyOffs: sum('weeklyOffs'),
+        leaveDays: sum('paidTaken') + sum('unpaidDays') + sum('weeklyOffs'), balanceNow: earned(j, today) - paidDays.reduce((t, [, v]) => t + v, 0), months,
+      };
+    }
+    if (seg[1] === 'dashboard' && method === 'GET') {
+      if (!isFullAdmin && !iAmApprover) throw forbidden('Only main admins and the leave approver see the leave dashboard');
+      return db.employees.filter((e) => e.active).sort((a, b) => a.fullName.localeCompare(b.fullName)).map(balanceOf);
+    }
+    if (seg[1] === 'joining-date' && method === 'PUT') {
+      needAdmin();
+      if (!isFullAdmin) throw forbidden('Only main admins can do this');
+      const e = db.employees.find((x) => x.id === Number(seg[2]));
+      if (!e) throw notFound('Employee');
+      const j = String(body.joiningDate || '').trim();
+      if (j && j > localDay(new Date())) throw bad('The joining date cannot be in the future');
+      e.joiningDate = j || null;
+      return balanceOf(e);
+    }
+    // the reporting person answers first; then the approver gives the final answer
+    const waitsForReporting = (r) => r.status === 'PENDING' && r.reportingStatus === 'PENDING';
+    const waitsForMe = (r) => r.status === 'PENDING' && (waitsForReporting(r) ? r.reportingId === me.id : iAmApprover);
+    const settingsOut = () => ({
+      approver: approver ? empRef(approver.id) : null, iAmApprover,
+      canReview: iAmApprover || db.leaveRequests.some((r) => r.reportingId === me.id), canChange: isFullAdmin,
+      waiting: db.leaveRequests.filter(waitsForMe).length,
+    });
+    if (seg[1] === 'settings') {
+      if (method === 'GET') return settingsOut();
+      if (method === 'PUT') {
+        needAdmin();
+        if (body.approverId == null) db.leaveApproverId = null;
+        else {
+          const a = db.employees.find((e) => e.id === Number(body.approverId));
+          if (!a) throw notFound('Employee');
+          if (!a.active) throw bad('Choose an active person');
+          if (db.leaveApproverId !== a.id) {
+            // waiting requests move to the new approver
+            const waiting = db.leaveRequests.filter((x) => x.status === 'PENDING');
+            waiting.forEach((x) => { x.approverId = a.id; });
+            notify(a.id, null, 'LEAVE_REQUEST', `${me.fullName} made you the leave approver. Leave requests come to you for the final approval after the reporting person approves.${waiting.length ? ` ${waiting.length === 1 ? '1 waiting request is' : `${waiting.length} waiting requests are`} now with you in Leave -> To approve.` : ''}`);
+          }
+          db.leaveApproverId = a.id;
+        }
+        return route('GET', '/api/leave-requests/settings', query, {}, me);
+      }
+    }
+    if (seg[1] === 'mine' && method === 'GET') {
+      return db.leaveRequests.filter((r) => r.employeeId === me.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id).map(out);
+    }
+    if (!seg[1] && method === 'POST') {
+      if (!approver) throw bad('No leave approver is set yet. Ask an admin to choose one in Leave');
+      const start = body.startDate; const end = body.endDate;
+      if (!start) throw bad('Choose the first day');
+      if (!end) throw bad('Choose the last day');
+      const reason = String(body.reason || '').trim();
+      if (!reason) throw bad('Write the reason for the leave');
+      if (body.reportingId == null) throw bad('Choose your reporting person');
+      const type = String(body.leaveType || '').toUpperCase();
+      if (!['PAID', 'UNPAID', 'WEEKLY_OFF'].includes(type)) throw bad('Choose the type of leave: paid leave, unpaid leave or weekly off');
+      const reporting = db.employees.find((e) => e.id === Number(body.reportingId));
+      if (!reporting) throw notFound('Employee');
+      if (reporting.id === me.id) throw bad('Choose your reporting person, not yourself');
+      if (!reporting.active) throw bad('Choose an active person as your reporting person');
+      if (body.handoverId == null) throw bad('Choose who takes over your work while you are away');
+      const handover = db.employees.find((e) => e.id === Number(body.handoverId));
+      if (!handover) throw notFound('Employee');
+      if (handover.id === me.id) throw bad('Choose someone else to take over your work, not yourself');
+      if (!handover.active) throw bad('Choose an active person to take over your work');
+      if (end < start) throw bad('The last day of leave must be on or after the first day');
+      if (start < localDay(new Date())) throw bad('Leave starts today or later');
+      let days = 0;
+      for (let d = new Date(`${start}T00:00`); localDay(d) <= end; d.setDate(d.getDate() + 1)) {
+        if (d.getDay() !== 0 && !holidayOn(localDay(d))) days += 1;
+      }
+      if (!days) throw bad('These days are all Sundays or holidays, so no leave is needed');
+      if (db.leaves.some((l) => l.employeeId === me.id && l.endDate >= start && l.startDate <= end)) throw bad('You already have leave on some of these days');
+      if (db.leaveRequests.some((r) => r.employeeId === me.id && r.status === 'PENDING' && r.endDate >= start && r.startDate <= end)) {
+        throw bad('You already asked for leave on some of these days. Wait for the answer or cancel that request');
+      }
+      const half = String(body.halfDay || '').toUpperCase();
+      if (half) {
+        if (!['FIRST', 'SECOND'].includes(half)) throw bad('Choose the first half or the second half of the day');
+        if (type === 'WEEKLY_OFF') throw bad('A weekly off is a full day; half days are for paid or unpaid leave');
+        if (start !== end) throw bad('A half day is one day. Choose one day');
+      }
+      const amount = half ? 0.5 : days;
+      if (type === 'WEEKLY_OFF') {
+        if (start !== end) throw bad('A weekly off is one day. Choose one day');
+        if (live(me.id).some((x) => x.leaveType === 'WEEKLY_OFF' && sundayOf(x.startDate) === sundayOf(start))) {
+          throw bad('You already have a weekly off in this week (Monday to Sunday). Only one a week');
+        }
+      }
+      if (type === 'PAID') {
+        if (!me.joiningDate) throw bad('Your joining date is not saved yet, so paid leave cannot be counted. Ask an admin to add it in Leave → Leave dashboard');
+        const today = localDay(new Date());
+        if (today < paidFrom(me.joiningDate)) throw bad(`Paid leave starts 6 months after joining: from ${dayFmt(paidFrom(me.joiningDate))}. Choose unpaid leave or a weekly off`);
+        const left = earned(me.joiningDate, today) - paidUsed(me.id);
+        if (amount > left) throw bad(`You have ${plural(Math.max(left, 0))} of paid leave now, and this needs ${plural(amount)}. Next month's paid leave cannot be taken early. Ask for fewer days, or choose unpaid leave`);
+      }
+      const r = { id: nextId(db.leaveRequests), employeeId: me.id, leaveType: type, halfDay: half || null, handoverId: handover.id, startDate: start, endDate: end, days, reason, status: 'PENDING',
+        approverId: approver.id, reportingId: reporting.id, reportingStatus: reporting.id === approver.id ? null : 'PENDING', createdAt: nowIso() };
+      db.leaveRequests.push(r);
+      notify(r.reportingStatus ? reporting.id : approver.id, null, 'LEAVE_REQUEST', `${me.fullName} asked for ${typeName(type)}: ${range(r)} (${amountText(r)}). Work handed over to ${handover.fullName}. Reason: ${reason}`);
+      if (r.reportingStatus) notify(approver.id, null, 'LEAVE_REQUEST', `${me.fullName} asked for ${typeName(type)}: ${range(r)} (${amountText(r)}). Waiting for ${reporting.fullName} (reporting person) to approve it first; then it comes to you for the final approval.`);
+      return out(r);
+    }
+    if (seg[1] === 'to-approve' && method === 'GET') {
+      const list = iAmApprover ? db.leaveRequests : db.leaveRequests.filter((x) => x.reportingId === me.id);
+      if (!iAmApprover && !list.length) throw forbidden('Only the leave approver and reporting persons can see leave requests');
+      return [...list].sort((a, b) => (waitsForMe(a) ? 0 : 1) - (waitsForMe(b) ? 0 : 1)
+        || b.createdAt.localeCompare(a.createdAt) || b.id - a.id).map(out);
+    }
+    const r = db.leaveRequests.find((x) => x.id === id);
+    if (seg[2] === 'cancel' && method === 'POST') {
+      if (!r || r.employeeId !== me.id) throw notFound('Leave request');
+      if (r.status !== 'PENDING') throw bad('Only a waiting request can be cancelled');
+      Object.assign(r, { status: 'CANCELLED', decidedAt: nowIso() });
+      return out(r);
+    }
+    if ((seg[2] === 'approve' || seg[2] === 'reject') && method === 'POST') {
+      if (!r) throw notFound('Leave request');
+      const isReporting = r.reportingId === me.id;
+      if (!iAmApprover && !isReporting) throw forbidden('Only the leave approver and the reporting person can answer this request');
+      if (r.status !== 'PENDING') throw bad(r.status === 'CANCELLED' ? 'This request was cancelled' : 'This request is already decided');
+      const approve = seg[2] === 'approve';
+      const note1 = String(body?.note || '').trim();
+      if (waitsForReporting(r)) {
+        if (!isReporting) throw bad(`Waiting for ${empById(r.reportingId).fullName} (reporting person) to approve it first`);
+        const at = nowIso();
+        Object.assign(r, { reportingStatus: approve ? 'APPROVED' : 'REJECTED', reportingDecidedAt: at, reportingNote: note1 });
+        const noteText = note1 ? ` Note: ${note1}` : '';
+        if (approve) {
+          notify(r.employeeId, null, 'LEAVE_DECIDED', `Your leave ${range(r)} (${amountText(r)}) was approved by ${me.fullName} (reporting person). It now waits for the final approval.${noteText}`);
+          if (approver) notify(approver.id, null, 'LEAVE_REQUEST', `${empById(r.employeeId).fullName} asked for leave: ${range(r)} (${amountText(r)}). Approved by ${me.fullName} (reporting person); waiting for your approval. Reason: ${r.reason}`);
+        } else {
+          Object.assign(r, { status: 'REJECTED', decidedById: me.id, decidedAt: at, decisionNote: note1 });
+          notify(r.employeeId, null, 'LEAVE_DECIDED', `Your leave ${range(r)} (${amountText(r)}) was rejected by ${me.fullName} (reporting person).${noteText}`);
+        }
+        return out(r);
+      }
+      if (!iAmApprover) throw bad('You already approved it; the leave approver gives the final answer');
+      if (approve) {
+        if (db.leaves.some((l) => l.employeeId === r.employeeId && l.endDate >= r.startDate && l.startDate <= r.endDate)) {
+          throw bad(`${empById(r.employeeId).fullName} already has leave on some of these days`);
+        }
+        const l = { id: nextId(db.leaves), employeeId: r.employeeId, startDate: r.startDate, endDate: r.endDate, reason: r.reason,
+          createdById: me.id, createdAt: nowIso() };
+        db.leaves.push(l);
+        r.leaveId = l.id;
+      }
+      const note = String(body?.note || '').trim();
+      Object.assign(r, { status: approve ? 'APPROVED' : 'REJECTED', decidedById: me.id, decidedAt: nowIso(), decisionNote: note });
+      notify(r.employeeId, null, 'LEAVE_DECIDED', `Your leave ${range(r)} (${amountText(r)}) was ${approve ? 'approved' : 'rejected'} by ${me.fullName}.${note ? ` Note: ${note}` : ''}`);
+      if (approve && r.handoverId) notify(r.handoverId, null, 'LEAVE_HANDOVER', `${empById(r.employeeId).fullName} is on ${typeName(r.leaveType || 'UNPAID')} ${range(r)} (${amountText(r)}) and handed their work over to you. Please take care of it while they are away.`);
+      return out(r);
+    }
+  }
+
   if (seg[0] === 'leaves') {
     if (method === 'GET') {
       const from = query.get('from') || '1900-01-01';
@@ -2188,9 +2434,9 @@ function route(method, path, query, body, me) {
       return ticketOut(k);
     }
     if (method === 'POST') {
-      // employees: only their own leave, from today on; admins: anyone they can access
+      // admins only: employees apply from the Leave tab, and the leave is added when the approver approves it
+      if (!isAdmin) throw bad('Apply for leave from the Leave tab. It is added once it is approved');
       const who = empById(Number(body.employeeId));
-      if (!isAdmin && who?.id !== me.id) throw forbidden('You can add leave only for yourself');
       if (!who || !canViewDepartment(me, who.department)) throw notFound('Employee');
       const start = body.startDate;
       const end = body.endDate;
@@ -2199,10 +2445,6 @@ function route(method, path, query, body, me) {
       const l = { id: nextId(db.leaves), employeeId: who.id, startDate: start, endDate: end, reason: (body.reason || '').trim(),
         createdById: me.id, createdAt: nowIso() };
       db.leaves.push(l);
-      if (!isAdmin) {
-        db.employees.filter((a) => a.role === 'ADMIN' && a.active && canViewDepartment(a, who.department))
-          .forEach((a) => notify(a.id, null, 'LEAVE_ADDED', `${me.fullName} added leave: ${leaveRange(l)}${l.reason ? ` (${l.reason})` : ''}`));
-      }
       // repeating copies already made for those days and not started are not needed (copies with a ticket stay)
       removeLeaveCopies(who, start, end);
       if (who.id !== me.id) {

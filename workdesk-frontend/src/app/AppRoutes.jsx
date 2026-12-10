@@ -21,6 +21,7 @@ import ReportsPage from '@/features/reports/ReportsPage.jsx';
 import AccountPage from '@/features/account/AccountPage.jsx';
 import TicketsPage from '@/features/tickets/TicketsPage.jsx';
 import MyRepeatingPage from '@/features/recurring/MyRepeatingPage.jsx';
+import LeavePage from '@/features/leave/LeavePage.jsx';
 
 /** Every screen in the app, and who can open it. */
 export default function AppRoutes() {
@@ -37,6 +38,7 @@ export default function AppRoutes() {
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:id" element={<TaskDetailPage />} />
         <Route path="tickets" element={<TicketsPage />} />
+        <Route path="leave" element={<LeavePage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="holidays" element={<HolidaysPage />} />
         <Route path="instruments" element={<InstrumentsPage />} />

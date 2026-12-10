@@ -24,6 +24,9 @@ export default function NotificationPanel({ onClose, onChange }) {
     }
     onClose();
     if (n.taskId) navigate(`/tasks/${n.taskId}`);
+    else if (n.type === 'LEAVE_REQUEST') navigate('/leave?tab=approve');
+    else if (n.type === 'LEAVE_DECIDED') navigate('/leave?tab=requests');
+    else if (n.type === 'LEAVE_HANDOVER') navigate('/leave');
     else if (n.type === 'POLICY_REQUEST') navigate(/Requests tab/.test(n.message) ? '/policies' : '/my-policies?tab=requests');
   };
 

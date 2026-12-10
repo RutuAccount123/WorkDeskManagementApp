@@ -6,7 +6,7 @@ import { ADMIN, PRIYA, RAHUL, signIn } from '../helpers.js';
 const asUser = async (email) => { tokenStore.clear(); return signIn(email); };
 
 describe('my policies (employees)', () => {
-  it('shows a policy only to members whose name and employee code match, with the employee view only', async () => {
+  it('shows a policy only to members whose name matches (the employee code is not checked), with the employee view only', async () => {
     await asUser(PRIYA);   // Priya Sharma, EMP-101, is on the sample group health policy
     const [mine] = await myPolicyService.list();
     expect(mine).toMatchObject({ policyName: 'Group Health Insurance (sample)', eligibilityNote: expect.stringContaining('3 months') });
@@ -21,15 +21,15 @@ describe('my policies (employees)', () => {
     expect(await myPolicyService.list()).toEqual([]);
     await expect(myPolicyService.get(mine.id)).rejects.toMatchObject({ status: 404 });
 
-    // name right but code wrong does not count; the right code (spaces / capitals ignored) does
+    // a different name does not count; the name (capitals / spaces ignored) does, whatever the code says
     await asUser(ADMIN);
     const fire = (await policyService.list()).find((p) => p.policyName.startsWith('Fire & Burglary'));
     await policyService.saveMemberColumns(fire.id, [{ name: 'Emp Code', was: null }]);
-    await policyService.addMember(fire.id, { fullName: 'Rahul Patil', fields: { 'Emp Code': 'EMP-999' } });
+    await policyService.addMember(fire.id, { fullName: 'Rahul Pat', fields: { 'Emp Code': 'EMP-102' } });
     await asUser(RAHUL);
     expect(await myPolicyService.list()).toEqual([]);
     await asUser(ADMIN);
-    await policyService.addMember(fire.id, { fullName: 'rahul patil', fields: { 'Emp Code': ' emp-102' } });
+    await policyService.addMember(fire.id, { fullName: ' rahul  PATIL', fields: { 'Emp Code': 'EMP-999' } });
     await asUser(RAHUL);
     expect((await myPolicyService.list()).map((p) => p.policyName)).toEqual(['Fire & Burglary Insurance (demo)']);
 

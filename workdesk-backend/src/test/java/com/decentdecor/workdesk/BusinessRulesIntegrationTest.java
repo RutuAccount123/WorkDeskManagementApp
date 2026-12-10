@@ -411,11 +411,11 @@ class BusinessRulesIntegrationTest {
                 "dueAt", yesterday + "T12:00")).get("id").asLong();
         assertThat(ok(p.token(), get("/api/tasks/" + late), null).get("overdue").asBoolean()).isTrue();
 
-        // employees add only their own leave, and not for past days
-        call(p.token(), post("/api/leaves"), map("employeeId", p.id(), "startDate", yesterday.toString(), "endDate", today.plusDays(2).toString()))
+        // employees do not add leave directly: they apply, and it is added when approved
+        call(p.token(), post("/api/leaves"), map("employeeId", p.id(), "startDate", today.toString(), "endDate", today.plusDays(2).toString()))
                 .andExpect(status().isBadRequest());
         call(p.token(), post("/api/leaves"), map("employeeId", boss.id(), "startDate", today.toString(), "endDate", today.toString()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isBadRequest());
         call(admin, post("/api/leaves"), map("employeeId", p.id(), "startDate", today.toString(), "endDate", yesterday.toString()))
                 .andExpect(status().isBadRequest());
         long leaveId = ok(admin, post("/api/leaves"), map("employeeId", p.id(), "startDate", yesterday.toString(),
@@ -464,13 +464,12 @@ class BusinessRulesIntegrationTest {
     }
 
     @Test
-    void employeeAddsOwnLeaveButOnlyAdminsChangeItAskedForWithATicket() throws Exception {
+    void onlyAdminsChangeALeaveSoTheEmployeeAsksWithATicket() throws Exception {
         Person p = person("Leave Self");
         LocalDate today = LocalDate.now(OFFICE);
-        JsonNode leave = ok(p.token(), post("/api/leaves"), map("employeeId", p.id(), "startDate", today.plusDays(5).toString(),
+        JsonNode leave = ok(admin, post("/api/leaves"), map("employeeId", p.id(), "startDate", today.plusDays(5).toString(),
                 "endDate", today.plusDays(6).toString(), "reason", "Wedding"));
         long leaveId = leave.get("id").asLong();
-        assertThat(lastNote(admin).get("message").asText()).contains("Leave Self added leave");
 
         // only admins edit or remove it
         call(p.token(), put("/api/leaves/" + leaveId), map("employeeId", p.id(), "startDate", today.plusDays(5).toString(),
@@ -1323,11 +1322,11 @@ class BusinessRulesIntegrationTest {
         long expired = ok(admin, post("/api/policies"), map("policyName", "Old " + tag, "endDate", LocalDate.now(OFFICE).minusDays(1).toString())).get("id").asLong();
         ok(admin, put("/api/policies/" + expired + "/member-columns"), map("columns", java.util.List.of(map("name", "Emp Code", "was", null))));
 
-        // the right name with a wrong code does not count
-        ok(admin, post("/api/policies/" + id + "/members"), map("fullName", "Neha Joshi", "fields", map("Employee code", "EMP-other")));
+        // a different name does not count
+        ok(admin, post("/api/policies/" + id + "/members"), map("fullName", "Neha Jo", "fields", map("Employee code", "EMP-" + tag)));
         assertThat(ok(neha, get("/api/my-policies"), null)).isEmpty();
-        // name (any capitals) + code (spaces ignored) match; an expired policy is not shown
-        ok(admin, post("/api/policies/" + id + "/members"), map("fullName", "neha joshi", "fields", map("Employee code", "emp-" + tag + " ")));
+        // the name matches (capitals and spaces ignored), whatever the employee code says; an expired policy is not shown
+        ok(admin, post("/api/policies/" + id + "/members"), map("fullName", " neha  JOSHI ", "fields", map("Employee code", "EMP-other")));
         ok(admin, post("/api/policies/" + expired + "/members"), map("fullName", "Neha Joshi", "fields", map("Emp Code", "EMP-" + tag)));
 
         JsonNode mine = ok(neha, get("/api/my-policies"), null);
@@ -1395,5 +1394,259 @@ class BusinessRulesIntegrationTest {
         long otherInvite = ok(admin, post("/api/policies/" + id + "/invites"), map("employeeIds", java.util.List.of(other))).get(0).get("id").asLong();
         assertThat(ok(admin, delete("/api/policies/" + id + "/invites/" + otherInvite), null).get("status").asText()).isEqualTo("CANCELLED");
         assertThat(ok(login("late." + tag + "@company.com", "Start@1234"), get("/api/my-policies/requests"), null)).isEmpty();
+    }
+
+    // ================================================================ vendor feedback
+
+    ResultActions open(MockHttpServletRequestBuilder b, Object body) throws Exception {
+        b.contentType(MediaType.APPLICATION_JSON);
+        if (body != null) b.content(json(body));
+        return mvc.perform(b);
+    }
+
+    // ================================================================ leave requests
+
+    @Test
+    void leaveRequestsGoToTheReportingPersonThenTheApproverWhoseApprovalAddsTheLeave() throws Exception {
+        Person emp = person("Leave Asker");
+        Person approver = person("Leave Approver");
+        Person other = person("Leave Bystander");
+        Person boss = person("Leave Boss");
+        LocalDate today = LocalDate.now(OFFICE);
+        // a Monday at least a week ahead, so the week has one Sunday
+        LocalDate monday = today.plusDays(7);
+        while (monday.getDayOfWeek() != DayOfWeek.MONDAY) monday = monday.plusDays(1);
+        LocalDate nextMonday = monday.plusDays(7);
+
+        // only main admins choose the approver; without one nobody can apply
+        call(admin, put("/api/leave-requests/settings"), map("approverId", null)).andExpect(status().isOk());
+        call(emp.token(), post("/api/leave-requests"), map("startDate", monday.toString(), "endDate", monday.toString(), "reason", "Trip",
+                "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id())).andExpect(status().isBadRequest());
+        call(emp.token(), put("/api/leave-requests/settings"), map("approverId", emp.id())).andExpect(status().isForbidden());
+        JsonNode s = ok(admin, put("/api/leave-requests/settings"), map("approverId", approver.id()));
+        assertThat(s.get("approver").get("id").asLong()).isEqualTo(approver.id());
+        assertThat(lastNote(approver.token()).get("message").asText()).contains("made you the leave approver");
+        assertThat(ok(approver.token(), get("/api/leave-requests/settings"), null).get("iAmApprover").asBoolean()).isTrue();
+        assertThat(ok(emp.token(), get("/api/leave-requests/settings"), null).get("iAmApprover").asBoolean()).isFalse();
+
+        // a holiday inside the leave, and the Sunday, are not counted: Monday..next Monday = 8 days - Sunday - holiday = 6
+        LocalDate holiday = monday.plusDays(2);
+        long holidayId = ok(admin, post("/api/holidays"), map("date", holiday.toString(), "name", "Leave test holiday", "note", "")).get("id").asLong();
+        call(emp.token(), post("/api/leave-requests"), map("startDate", monday.toString(), "endDate", nextMonday.toString(), "reason", " ",
+                "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id())).andExpect(status().isBadRequest());   // reason needed
+        call(emp.token(), post("/api/leave-requests"), map("startDate", today.minusDays(1).toString(), "endDate", today.toString(), "reason", "Late",
+                "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id())).andExpect(status().isBadRequest());   // not for past days
+        call(emp.token(), post("/api/leave-requests"), map("startDate", monday.toString(), "endDate", nextMonday.toString(), "reason", "Trip"))
+                .andExpect(status().isBadRequest());   // the reporting person is needed
+        call(emp.token(), post("/api/leave-requests"), map("startDate", monday.toString(), "endDate", nextMonday.toString(), "reason", "Trip",
+                "reportingId", emp.id(), "leaveType", "UNPAID", "handoverId", other.id())).andExpect(status().isBadRequest());   // not yourself
+        JsonNode r = ok(emp.token(), post("/api/leave-requests"), map("startDate", monday.toString(), "endDate", nextMonday.toString(),
+                "reason", "Sister's wedding", "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id()));
+        long id = r.get("id").asLong();
+        assertThat(r.get("status").asText()).isEqualTo("PENDING");
+        assertThat(r.get("days").asInt()).isEqualTo(6);
+        assertThat(r.get("reporting").get("id").asLong()).isEqualTo(boss.id());
+        assertThat(r.get("reportingStatus").asText()).isEqualTo("PENDING");
+        assertThat(r.get("step").asText()).isEqualTo("REPORTING");
+        assertThat(r.get("handover").get("id").asLong()).isEqualTo(other.id());
+        assertThat(lastNote(boss.token()).get("message").asText()).contains("Work handed over to Leave Bystander");
+        call(emp.token(), post("/api/leave-requests"), map("startDate", nextMonday.plusDays(7).toString(), "endDate", nextMonday.plusDays(7).toString(),
+                "reason", "Trip", "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", emp.id())).andExpect(status().isBadRequest());   // not yourself
+        call(emp.token(), post("/api/leave-requests"), map("startDate", nextMonday.plusDays(7).toString(), "endDate", nextMonday.plusDays(7).toString(),
+                "reason", "Trip", "reportingId", boss.id(), "leaveType", "UNPAID")).andExpect(status().isBadRequest());   // handover needed
+        call(emp.token(), post("/api/leave-requests"), map("startDate", monday.toString(), "endDate", monday.toString(), "reason", "Again",
+                "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id())).andExpect(status().isBadRequest());   // already asked for these days
+
+        // step 1: the reporting person is told and answers first; the approver sees it but must wait
+        assertThat(lastNote(boss.token()).get("type").asText()).isEqualTo("LEAVE_REQUEST");
+        assertThat(lastNote(boss.token()).get("message").asText()).contains("Leave Asker asked for unpaid leave").contains("6 days");
+        // the approver is told at once too (to see it; they answer after the reporting person)
+        assertThat(lastNote(approver.token()).get("message").asText()).contains("Leave Asker asked for unpaid leave")
+                .contains("Waiting for Leave Boss (reporting person)");
+        // the handover person does not see the request (only the approval notification later)
+        call(other.token(), get("/api/leave-requests/to-approve"), null).andExpect(status().isForbidden());
+        assertThat(ok(other.token(), get("/api/leave-requests/settings"), null).get("canReview").asBoolean()).isFalse();
+        JsonNode bossSettings = ok(boss.token(), get("/api/leave-requests/settings"), null);
+        assertThat(bossSettings.get("canReview").asBoolean()).isTrue();
+        assertThat(bossSettings.get("iAmApprover").asBoolean()).isFalse();
+        assertThat(bossSettings.get("waiting").asLong()).isEqualTo(1);
+        assertThat(ok(approver.token(), get("/api/leave-requests/settings"), null).get("waiting").asLong()).isZero();
+        assertThat(ok(boss.token(), get("/api/leave-requests/to-approve"), null).findValuesAsText("reason")).containsExactly("Sister's wedding");
+        assertThat(ok(approver.token(), get("/api/leave-requests/to-approve"), null).findValuesAsText("reason")).contains("Sister's wedding");
+        call(approver.token(), post("/api/leave-requests/" + id + "/approve"), null)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("Leave Boss")));
+        // nobody else sees or decides requests: not the employee, not another admin
+        call(emp.token(), get("/api/leave-requests/to-approve"), null).andExpect(status().isForbidden());
+        call(other.token(), post("/api/leave-requests/" + id + "/approve"), map("note", "ok")).andExpect(status().isForbidden());
+        call(admin, get("/api/leave-requests/to-approve"), null).andExpect(status().isForbidden());
+
+        JsonNode first = ok(boss.token(), post("/api/leave-requests/" + id + "/approve"), map("note", "Fine by me"));
+        assertThat(first.get("status").asText()).isEqualTo("PENDING");
+        assertThat(first.get("reportingStatus").asText()).isEqualTo("APPROVED");
+        assertThat(first.get("reportingNote").asText()).isEqualTo("Fine by me");
+        assertThat(first.get("step").asText()).isEqualTo("APPROVER");
+        call(boss.token(), post("/api/leave-requests/" + id + "/reject"), null).andExpect(status().isBadRequest());   // already answered
+        assertThat(ok(emp.token(), get("/api/leaves"), null).size()).isZero();   // no leave yet
+        assertThat(lastNote(emp.token()).get("message").asText()).contains("approved by Leave Boss (reporting person)").contains("final approval");
+        assertThat(lastNote(approver.token()).get("message").asText()).contains("Leave Asker asked for leave").contains("waiting for your approval");
+        assertThat(ok(approver.token(), get("/api/leave-requests/settings"), null).get("waiting").asLong()).isEqualTo(1);
+
+        // changing the approver moves the waiting request to the new one (who is told), and back
+        assertThat(ok(admin, put("/api/leave-requests/settings"), map("approverId", other.id())).get("waiting").asLong()).isZero();
+        assertThat(lastNote(other.token()).get("message").asText()).contains("1 waiting request is now with you");
+        assertThat(ok(other.token(), get("/api/leave-requests/to-approve"), null).get(0).get("approver").get("id").asLong()).isEqualTo(other.id());
+        ok(admin, put("/api/leave-requests/settings"), map("approverId", approver.id()));
+        assertThat(ok(approver.token(), get("/api/leave-requests/to-approve"), null).get(0).get("approver").get("id").asLong()).isEqualTo(approver.id());
+
+        // step 2, approve: the leave is added, the employee is told, and it shows as approved in their requests
+        JsonNode done = ok(approver.token(), post("/api/leave-requests/" + id + "/approve"), map("note", "Enjoy"));
+        assertThat(done.get("status").asText()).isEqualTo("APPROVED");
+        assertThat(done.get("decidedBy").get("id").asLong()).isEqualTo(approver.id());
+        call(approver.token(), post("/api/leave-requests/" + id + "/reject"), null).andExpect(status().isBadRequest());
+        JsonNode leaves = ok(emp.token(), get("/api/leaves"), null);
+        assertThat(leaves.size()).isEqualTo(1);
+        assertThat(leaves.get(0).get("startDate").asText()).isEqualTo(monday.toString());
+        assertThat(lastNote(emp.token()).get("type").asText()).isEqualTo("LEAVE_DECIDED");
+        assertThat(lastNote(emp.token()).get("message").asText()).contains("approved by Leave Approver").contains("Enjoy");
+        assertThat(lastNote(other.token()).get("type").asText()).isEqualTo("LEAVE_HANDOVER");   // the handover person is told
+        assertThat(lastNote(other.token()).get("message").asText()).contains("Leave Asker is on unpaid leave").contains("handed their work over to you");
+        assertThat(ok(emp.token(), get("/api/leave-requests/mine"), null).get(0).get("status").asText()).isEqualTo("APPROVED");
+
+        // the reporting person rejects: that ends it, the approver cannot approve it
+        LocalDate later = nextMonday.plusDays(14);
+        long second = ok(emp.token(), post("/api/leave-requests"), map("startDate", later.toString(), "endDate", later.toString(), "reason", "Exam",
+                "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id())).get("id").asLong();
+        JsonNode no = ok(boss.token(), post("/api/leave-requests/" + second + "/reject"), map("note", "Busy week"));
+        assertThat(no.get("status").asText()).isEqualTo("REJECTED");
+        assertThat(no.get("reportingStatus").asText()).isEqualTo("REJECTED");
+        assertThat(no.get("decidedBy").get("id").asLong()).isEqualTo(boss.id());
+        assertThat(lastNote(emp.token()).get("message").asText()).contains("rejected by Leave Boss").contains("Busy week");
+        call(approver.token(), post("/api/leave-requests/" + second + "/approve"), null).andExpect(status().isBadRequest());
+
+        // the reporting person is the approver: one step only
+        JsonNode one = ok(emp.token(), post("/api/leave-requests"), map("startDate", later.toString(), "endDate", later.toString(),
+                "reason", "Exam once more", "reportingId", approver.id(), "leaveType", "UNPAID", "handoverId", other.id()));
+        assertThat(one.get("reportingStatus").isNull()).isTrue();
+        assertThat(one.get("step").asText()).isEqualTo("APPROVER");
+        assertThat(ok(approver.token(), post("/api/leave-requests/" + one.get("id").asLong() + "/reject"), map("note", "No")).get("status").asText())
+                .isEqualTo("REJECTED");
+
+        // cancel
+        long third = ok(emp.token(), post("/api/leave-requests"), map("startDate", later.toString(), "endDate", later.toString(), "reason", "Exam again",
+                "reportingId", boss.id(), "leaveType", "UNPAID", "handoverId", other.id())).get("id").asLong();
+        call(other.token(), post("/api/leave-requests/" + third + "/cancel"), null).andExpect(status().isNotFound());
+        assertThat(ok(emp.token(), post("/api/leave-requests/" + third + "/cancel"), null).get("status").asText()).isEqualTo("CANCELLED");
+        call(approver.token(), post("/api/leave-requests/" + third + "/approve"), null).andExpect(status().isBadRequest());
+        assertThat(ok(emp.token(), get("/api/leaves"), null).size()).isEqualTo(1);
+        ok(admin, delete("/api/holidays/" + holidayId), null);   // leave the other tests' calendar as it was
+        call(admin, put("/api/leave-requests/settings"), map("approverId", null)).andExpect(status().isOk());
+    }
+
+    @Test
+    void paidLeaveNeedsTheJoiningDateAndSixMonthsAndAWeeklyOffSwapsThatWeeksSunday() throws Exception {
+        Person emp = person("Type Asker");
+        Person boss = person("Type Boss");
+        Person approver = person("Type Approver");
+        ok(admin, put("/api/leave-requests/settings"), map("approverId", approver.id()));
+        LocalDate today = LocalDate.now(OFFICE);
+        LocalDate wednesday = today.plusDays(7);
+        while (wednesday.getDayOfWeek() != DayOfWeek.WEDNESDAY) wednesday = wednesday.plusDays(1);
+        LocalDate thursday = wednesday.plusDays(1);
+        LocalDate later = wednesday.plusDays(28);
+        java.util.function.Function<Object[], Map<String, Object>> ask = kv -> {
+            Map<String, Object> m = map("reason", "Test", "reportingId", boss.id(), "handoverId", boss.id());
+            for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], kv[i + 1]);
+            return m;
+        };
+
+        // a type is needed
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", wednesday.toString(), "endDate", wednesday.toString()}))
+                .andExpect(status().isBadRequest());
+        // paid: no joining date yet
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", wednesday.toString(), "endDate", wednesday.toString(), "leaveType", "PAID"}))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("joining date")));
+
+        // only main admins save the joining date; the dashboard shows it
+        call(emp.token(), put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(2).toString()))
+                .andExpect(status().isForbidden());
+        call(admin, put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.plusDays(1).toString()))
+                .andExpect(status().isBadRequest());   // not in the future
+        JsonNode b = ok(admin, put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(2).toString()));
+        assertThat(b.get("earned").asInt()).isZero();
+        assertThat(b.get("paidFrom").asText()).isEqualTo(today.minusMonths(2).plusMonths(6).toString());
+        // before 6 months: no paid leave
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", wednesday.toString(), "endDate", wednesday.toString(), "leaveType", "PAID"}))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("6 months")));
+
+        // joined 8 months ago: 1 at 6 months, 1 at 7, 1 at 8 = 3 paid leaves
+        ok(admin, put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(8).toString()));
+        JsonNode mine = ok(emp.token(), get("/api/leave-requests/balance"), null);
+        assertThat(mine.get("earned").asInt()).isEqualTo(3);
+        assertThat(mine.get("balance").asInt()).isEqualTo(3);
+        assertThat(mine.get("nextPaidOn").asText()).isEqualTo(today.minusMonths(8).plusMonths(9).toString());
+        // 2 paid days: fine (waiting requests already count against the balance)
+        JsonNode paid = ok(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", later.toString(), "endDate", later.plusDays(1).toString(), "leaveType", "PAID"}));
+        assertThat(paid.get("leaveType").asText()).isEqualTo("PAID");
+        assertThat(ok(emp.token(), get("/api/leave-requests/balance"), null).get("balance").asInt()).isEqualTo(1);
+        // 2 more: only 1 left, next month's cannot be taken early
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", later.plusDays(7).toString(), "endDate", later.plusDays(8).toString(), "leaveType", "PAID"}))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("1 day of paid leave")));
+        // cancelling gives them back
+        ok(emp.token(), post("/api/leave-requests/" + paid.get("id").asLong() + "/cancel"), null);
+        assertThat(ok(emp.token(), get("/api/leave-requests/balance"), null).get("balance").asInt()).isEqualTo(3);
+
+        // half day: one day, paid or unpaid, counts 0.5
+        LocalDate halfDay = later.plusDays(14);
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", halfDay.toString(), "endDate", halfDay.plusDays(1).toString(),
+                "leaveType", "PAID", "halfDay", "FIRST"})).andExpect(status().isBadRequest());   // one day only
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", halfDay.toString(), "endDate", halfDay.toString(),
+                "leaveType", "WEEKLY_OFF", "halfDay", "FIRST"})).andExpect(status().isBadRequest());   // not a weekly off
+        JsonNode half = ok(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", halfDay.toString(), "endDate", halfDay.toString(),
+                "leaveType", "PAID", "halfDay", "SECOND"}));
+        assertThat(half.get("days").asDouble()).isEqualTo(0.5);
+        assertThat(half.get("halfDay").asText()).isEqualTo("SECOND");
+        assertThat(lastNote(boss.token()).get("message").asText()).contains("half a day (second half)");
+        assertThat(ok(emp.token(), get("/api/leave-requests/balance"), null).get("balance").asDouble()).isEqualTo(2.5);
+        ok(boss.token(), post("/api/leave-requests/" + half.get("id").asLong() + "/approve"), null);
+        ok(approver.token(), post("/api/leave-requests/" + half.get("id").asLong() + "/approve"), null);
+        JsonNode halfLeave = null;
+        for (JsonNode l : ok(emp.token(), get("/api/leaves"), null)) if (l.get("startDate").asText().equals(halfDay.toString())) halfLeave = l;
+        assertThat(halfLeave).isNotNull();   // the leave is added for that afternoon
+
+        // weekly off: one day only, then that week's Sunday is a working day; only one a week
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", wednesday.toString(), "endDate", thursday.toString(), "leaveType", "WEEKLY_OFF"}))
+                .andExpect(status().isBadRequest());
+        JsonNode off = ok(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", wednesday.toString(), "endDate", wednesday.toString(), "leaveType", "WEEKLY_OFF"}));
+        assertThat(off.get("workingSunday").asText()).isEqualTo(wednesday.plusDays(4).toString());
+        assertThat(off.get("step").asText()).isEqualTo("REPORTING");   // the same approval steps
+        call(emp.token(), post("/api/leave-requests"), ask.apply(new Object[]{"startDate", thursday.toString(), "endDate", thursday.toString(), "leaveType", "WEEKLY_OFF"}))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("one a week")));
+        ok(boss.token(), post("/api/leave-requests/" + off.get("id").asLong() + "/approve"), null);
+        ok(approver.token(), post("/api/leave-requests/" + off.get("id").asLong() + "/approve"), null);
+
+        // the dashboard: main admins and the approver; not employees
+        call(emp.token(), get("/api/leave-requests/dashboard"), null).andExpect(status().isForbidden());
+        JsonNode row = null;
+        for (JsonNode x : ok(approver.token(), get("/api/leave-requests/dashboard"), null)) {
+            if (x.get("employee").get("id").asLong() == emp.id()) row = x;
+        }
+        assertThat(row).isNotNull();
+        assertThat(row.get("joiningDate").asText()).isEqualTo(today.minusMonths(8).toString());
+        assertThat(row.get("weeklyOffs").asInt()).isEqualTo(1);
+        assertThat(row.get("balance").asDouble()).isEqualTo(2.5);
+        assertThat(row.get("paidTaken").asDouble()).isEqualTo(0.5);
+
+        // the year record, month by month: the employee's own; admins and the approver see anyone's
+        JsonNode year = ok(emp.token(), get("/api/leave-requests/year?year=" + wednesday.getYear()), null);
+        assertThat(year.get("months").size()).isEqualTo(12);
+        assertThat(year.get("weeklyOffs").asInt()).isEqualTo(1);
+        assertThat(year.get("months").get(wednesday.getMonthValue() - 1).get("weeklyOffs").asInt()).isEqualTo(1);
+        int earnedInYear = 0;
+        for (JsonNode m : year.get("months")) earnedInYear += m.get("paidEarned").asInt();
+        assertThat(year.get("paidEarned").asInt()).isEqualTo(earnedInYear);
+        call(boss.token(), get("/api/leave-requests/year?employeeId=" + emp.id()), null).andExpect(status().isForbidden());
+        assertThat(ok(approver.token(), get("/api/leave-requests/year?employeeId=" + emp.id()), null).get("employee").get("id").asLong())
+                .isEqualTo(emp.id());
+        call(admin, put("/api/leave-requests/settings"), map("approverId", null)).andExpect(status().isOk());
     }
 }

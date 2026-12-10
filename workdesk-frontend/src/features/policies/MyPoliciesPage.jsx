@@ -38,7 +38,7 @@ export default function MyPoliciesPage() {
       {tab === 'policies' && <>
       {error && <p className="error">{error}</p>}
       {list === null ? (!error && <p className="muted">Loading…</p>) : list.length === 0 ? (
-        <p className="empty">You are not on any policy yet. If you should be, ask HR / the admin to add you to the policy’s member list with your name and employee code.</p>
+        <p className="empty">You are not on any policy yet. If you should be, ask HR / the admin to add you to the policy’s member list with your name as it is in Work Desk.</p>
       ) : (
         <ul className="policy-cards">
           {list.map((p) => (

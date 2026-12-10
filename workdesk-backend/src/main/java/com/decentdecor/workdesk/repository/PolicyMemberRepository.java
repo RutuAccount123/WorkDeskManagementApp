@@ -15,8 +15,8 @@ public interface PolicyMemberRepository extends JpaRepository<PolicyMember, Long
 
     long countByPolicyId(Long policyId);
 
-    /** Members with this name (any capitals), with their policy. */
+    /** Members with this name, with their policy. key: the name in small letters without spaces ("neha joshi" -> "nehajoshi"). */
     @EntityGraph(attributePaths = "policy")
-    @org.springframework.data.jpa.repository.Query("select m from PolicyMember m where lower(m.fullName) = lower(:name)")
-    List<PolicyMember> findByNameIgnoreCase(@org.springframework.data.repository.query.Param("name") String name);
+    @org.springframework.data.jpa.repository.Query("select m from PolicyMember m where lower(replace(m.fullName, ' ', '')) = :key")
+    List<PolicyMember> findByNameKey(@org.springframework.data.repository.query.Param("key") String key);
 }

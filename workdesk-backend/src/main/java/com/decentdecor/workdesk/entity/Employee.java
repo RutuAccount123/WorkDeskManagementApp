@@ -73,6 +73,10 @@ public class Employee {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Joining date, entered by a main admin in Leave -> Leave dashboard. Paid leave starts 6 months after it. */
+    @Column(name = "joining_date")
+    private java.time.LocalDate joiningDate;
+
 
     public boolean isAdmin() {
         return role == Role.ADMIN;
@@ -211,4 +215,6 @@ public class Employee {
         this.createdAt = createdAt;
     }
 
+    public java.time.LocalDate getJoiningDate() { return joiningDate; }
+    public void setJoiningDate(java.time.LocalDate joiningDate) { this.joiningDate = joiningDate; }
 }

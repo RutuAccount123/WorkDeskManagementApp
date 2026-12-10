@@ -104,9 +104,7 @@ export function PolicyMemberList({ policy, onPolicyChanged, onChanged }) {
           <button type="button" className="btn primary" onClick={() => setEditing({})}>Add a member</button>
         </span>
       </div>
-      {!columns.some((c) => EMP_CODE_COLUMN.test(c.trim())) && (
-        <p className="hint">Add an <b>Employee code</b> column (Columns) and fill it in: employees see this policy in <b>My policies</b> only when their name and employee code are on this list.</p>
-      )}
+      <p className="hint">Employees see this policy in <b>My policies</b> when their name (as in Work Desk) is on this list. Capitals and spaces do not matter.</p>
       {message && <p className="notice" role="status">{message}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {list === null ? <p className="muted">Loading…</p> : list.length === 0 ? (

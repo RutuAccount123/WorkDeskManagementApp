@@ -81,7 +81,7 @@ export function PolicyForm({ policy, onClose, onSaved }) {
             <textarea rows={3} value={form.whenToUse} onChange={set('whenToUse')} maxLength={4000}
               placeholder="Planned surgery or hospital admission of 24 hours or more" />
           </label>
-          <p className="hint">Employees see this policy only if they are on its member list with their name and employee code (an “Employee code” column).</p>
+          <p className="hint">Employees see this policy only if they are on its member list with their name (as in Work Desk; capitals and spaces do not matter).</p>
         </fieldset>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">

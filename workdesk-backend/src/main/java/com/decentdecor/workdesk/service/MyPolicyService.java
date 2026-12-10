@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * "My policies" for anyone signed in: the policies they are covered by. A policy is theirs when one of its members
- * has their name AND their employee code (in the policy's "Employee code" / "Emp code" / "Employee ID" column).
+ * has their name (capitals and spaces ignored). The employee code is not checked.
  * Only policies still in force (not cancelled, not past their end date). They see the name, dates, eligibility,
  * benefits, when to use it and how to claim; not the amounts or the other members.
  */
@@ -70,18 +70,15 @@ public class MyPolicyService {
                 .orElseThrow(() -> NotFoundException.of("Policy"));
     }
 
-    /** The policies in force that list this employee (name + employee code). */
+    /** The policies in force that list this employee by name ("Neha  Joshi" and "neha joshi" match). */
     List<Policy> mine(Employee me) {
-        String code = norm(me.getEmployeeCode());
-        if (code.isEmpty() || Texts.isBlank(me.getFullName())) return List.of();
+        String name = norm(me.getFullName());
+        if (name.isEmpty()) return List.of();
         LocalDate today = time.today();
         Map<Long, Policy> found = new LinkedHashMap<>();
-        for (PolicyMember m : members.findByNameIgnoreCase(me.getFullName().trim())) {
+        for (PolicyMember m : members.findByNameKey(name)) {
             Policy p = m.getPolicy();
-            if (!inForce(p, today)) continue;
-            boolean codeMatches = m.getFields().entrySet().stream()
-                    .anyMatch(e -> CODE_COLUMN.matcher(e.getKey().trim()).matches() && norm(e.getValue()).equals(code));
-            if (codeMatches) found.putIfAbsent(p.getId(), p);
+            if (inForce(p, today)) found.putIfAbsent(p.getId(), p);
         }
         return List.copyOf(found.values());
     }
@@ -92,7 +89,7 @@ public class MyPolicyService {
         return p.getEndDate() == null || !p.getEndDate().isBefore(today);
     }
 
-    /** "emp 007 " and "EMP007" match. */
+    /** Small letters without spaces: "Neha  Joshi " -> "nehajoshi". */
     private static String norm(String s) {
         return s == null ? "" : s.replaceAll("\\s+", "").toLowerCase();
     }
