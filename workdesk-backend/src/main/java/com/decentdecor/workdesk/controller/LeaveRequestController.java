@@ -88,7 +88,7 @@ public class LeaveRequestController {
         return ResponseEntity.ok(service.dashboard(me));
     }
 
-    /** Main admins save an employee's joining date. */
+    /** Main admins and the leave approver save an employee's joining date. */
     @PutMapping("/joining-date/{employeeId}")
     public ResponseEntity<LeaveBalanceResponse> joiningDate(@AuthenticationPrincipal CurrentUser me, @PathVariable Long employeeId,
                                                             @RequestBody JoiningDateRequest request) {

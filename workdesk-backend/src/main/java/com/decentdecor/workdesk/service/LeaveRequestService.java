@@ -263,10 +263,11 @@ public class LeaveRequestService {
                 .toList();
     }
 
-    /** Main admins save an employee's joining date (empty removes it). */
+    /** Main admins and the leave approver save an employee's joining date (empty removes it). */
     @Transactional
     public LeaveBalanceResponse setJoiningDate(CurrentUser user, Long employeeId, String date) {
-        people.requireAdmin(user);
+        Employee me = people.me(user);
+        if (!me.isFullAdmin() && !isApprover(me)) throw new ForbiddenException("Only main admins and the leave approver can save the joining date");
         Employee e = people.get(employeeId);
         String text = Texts.trimToEmpty(date);
         LocalDate joining = text.isEmpty() ? null : OfficeTime.parseDate(text, "joining date");

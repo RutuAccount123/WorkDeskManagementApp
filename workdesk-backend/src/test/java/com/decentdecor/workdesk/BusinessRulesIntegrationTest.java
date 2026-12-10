@@ -1569,6 +1569,11 @@ class BusinessRulesIntegrationTest {
         // only main admins save the joining date; the dashboard shows it
         call(emp.token(), put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(2).toString()))
                 .andExpect(status().isForbidden());
+        call(boss.token(), put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(2).toString()))
+                .andExpect(status().isForbidden());   // a reporting person cannot
+        // the leave approver can
+        assertThat(ok(approver.token(), put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(1).toString()))
+                .get("joiningDate").asText()).isEqualTo(today.minusMonths(1).toString());
         call(admin, put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.plusDays(1).toString()))
                 .andExpect(status().isBadRequest());   // not in the future
         JsonNode b = ok(admin, put("/api/leave-requests/joining-date/" + emp.id()), map("joiningDate", today.minusMonths(2).toString()));

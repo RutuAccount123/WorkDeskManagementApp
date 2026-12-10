@@ -92,7 +92,7 @@ export default function LeavePage() {
       {tab === 'requests' && <MyRequests refresh={refresh} />}
       {tab === 'summary' && <LeaveYear />}
       {tab === 'approve' && <ToApprove onChanged={loadSettings} refresh={refresh} />}
-      {tab === 'dashboard' && <LeaveDashboard canEdit={!!settings?.canChange} />}
+      {tab === 'dashboard' && <LeaveDashboard canEdit={!!(settings?.canChange || settings?.iAmApprover)} />}
       {tab === 'settings' && <ApproverSettings settings={settings} onSaved={setSettings} />}
     </div>
   );
@@ -479,7 +479,7 @@ function ApproverSettings({ settings, onSaved }) {
 
 /**
  * Leave dashboard (main admins and the leave approver): every employee's joining date, paid leave earned, used and
- * available, unpaid days and weekly offs. Main admins save the joining date here; paid leave needs it.
+ * available, unpaid days and weekly offs. Main admins and the leave approver save the joining date here; paid leave needs it.
  */
 function LeaveDashboard({ canEdit }) {
   const [rows, setRows] = useState(null);

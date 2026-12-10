@@ -192,6 +192,9 @@ describe('leave requests', () => {
     await expect(ask({ startDate: isoDay(wed), endDate: isoDay(wed) })).rejects.toThrow('type of leave');
     await expect(ask({ startDate: isoDay(wed), endDate: isoDay(wed), leaveType: 'PAID' })).rejects.toThrow('joining date');
     await expect(leaveRequestService.setJoiningDate(2, monthsAgo(8))).rejects.toMatchObject({ status: 403 });
+    await asUser(RAHUL);   // the leave approver can save it
+    expect((await leaveRequestService.setJoiningDate(2, monthsAgo(1))).joiningDate).toBe(monthsAgo(1));
+    await asUser(PRIYA);
 
     await asUser(ADMIN);
     await expect(leaveRequestService.setJoiningDate(2, isoDay(addDays(new Date(), 1)))).rejects.toThrow('future');

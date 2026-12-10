@@ -2238,8 +2238,7 @@ function route(method, path, query, body, me) {
       return db.employees.filter((e) => e.active).sort((a, b) => a.fullName.localeCompare(b.fullName)).map(balanceOf);
     }
     if (seg[1] === 'joining-date' && method === 'PUT') {
-      needAdmin();
-      if (!isFullAdmin) throw forbidden('Only main admins can do this');
+      if (!isFullAdmin && !iAmApprover) throw forbidden('Only main admins and the leave approver can save the joining date');
       const e = db.employees.find((x) => x.id === Number(seg[2]));
       if (!e) throw notFound('Employee');
       const j = String(body.joiningDate || '').trim();

@@ -134,6 +134,12 @@ describe('Leave tab', () => {
     expect(within(input.closest('tr')).getAllByRole('cell')[5]).toHaveTextContent('2');   // 2 paid leaves available
     dash.unmount();
 
+    // the leave approver (Rahul) can save joining dates too
+    tokenStore.set('mock-3');
+    const approverDash = start('/leave?tab=dashboard');
+    expect(await screen.findByLabelText('Joining date of Sneha Kulkarni')).toBeEnabled();
+    approverDash.unmount();
+
     tokenStore.set('mock-2');
     start('/leave');
     await user.click(await screen.findByRole('radio', { name: /Paid leave/ }));
