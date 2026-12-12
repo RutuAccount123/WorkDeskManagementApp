@@ -1654,4 +1654,63 @@ class BusinessRulesIntegrationTest {
                 .isEqualTo(emp.id());
         call(admin, put("/api/leave-requests/settings"), map("approverId", null)).andExpect(status().isOk());
     }
+
+    // ================================================================ personal notes
+
+    @Test
+    void notesArePrivateToTheOwnerEvenFromAdminsAndCanBeSentAsACopy() throws Exception {
+        Person owner = person("Note Owner");
+        Person friend = person("Note Friend");
+        Person other = person("Note Stranger");
+
+        call(owner.token(), post("/api/notes"), map("title", " ", "body", "  ")).andExpect(status().isBadRequest());   // empty
+        JsonNode n = read(call(owner.token(), post("/api/notes"), map("title", "Bank", "body", "IFSC HDFC0001 " + "https://netbanking.example"))
+                .andExpect(status().isCreated()).andReturn());
+        long id = n.get("id").asLong();
+        assertThat(ok(owner.token(), get("/api/notes"), null).findValuesAsText("title")).containsExactly("Bank");
+
+        // nobody else sees or changes it: not another employee, not an admin
+        assertThat(ok(other.token(), get("/api/notes"), null)).isEmpty();
+        assertThat(ok(admin, get("/api/notes"), null).findValuesAsText("title")).doesNotContain("Bank");
+        call(other.token(), put("/api/notes/" + id), map("title", "Hacked", "body", "x")).andExpect(status().isNotFound());
+        call(admin, put("/api/notes/" + id), map("title", "Hacked", "body", "x")).andExpect(status().isNotFound());
+        call(admin, delete("/api/notes/" + id), null).andExpect(status().isNotFound());
+        call(other.token(), post("/api/notes/" + id + "/send"), map("toIds", List.of(other.id()))).andExpect(status().isNotFound());
+
+        // pin and edit
+        JsonNode edited = ok(owner.token(), put("/api/notes/" + id), map("title", "Bank details", "body", "IFSC HDFC0001", "pinned", true));
+        assertThat(edited.get("pinned").asBoolean()).isTrue();
+
+        // send a copy with a message; not to myself, not to nobody
+        call(owner.token(), post("/api/notes/" + id + "/send"), map("toIds", List.of())).andExpect(status().isBadRequest());
+        call(owner.token(), post("/api/notes/" + id + "/send"), map("toIds", List.of(owner.id()))).andExpect(status().isBadRequest());
+        assertThat(ok(owner.token(), post("/api/notes/" + id + "/send"), map("toIds", List.of(friend.id()), "message", "For the transfer"))
+                .get("sent").asInt()).isEqualTo(1);
+        assertThat(lastNote(friend.token()).get("type").asText()).isEqualTo("NOTE_RECEIVED");
+        assertThat(lastNote(friend.token()).get("message").asText()).contains("Note Owner sent you a note").contains("Bank details");
+        assertThat(ok(friend.token(), get("/api/notes/received/unread"), null).get("unread").asLong()).isEqualTo(1);
+        JsonNode got = ok(friend.token(), get("/api/notes/received"), null).get(0);
+        assertThat(got.get("from").get("id").asLong()).isEqualTo(owner.id());
+        assertThat(got.get("body").asText()).isEqualTo("IFSC HDFC0001");
+        assertThat(got.get("message").asText()).isEqualTo("For the transfer");
+        long gotId = got.get("id").asLong();
+
+        // it is a copy: later changes by the owner do not reach it, and the friend still cannot see the owner's notes
+        ok(owner.token(), put("/api/notes/" + id), map("title", "Bank details", "body", "changed later"));
+        assertThat(ok(friend.token(), get("/api/notes/received"), null).get(0).get("body").asText()).isEqualTo("IFSC HDFC0001");
+        assertThat(ok(friend.token(), get("/api/notes"), null)).isEmpty();
+        // only the receiver sees what was sent to them
+        assertThat(ok(other.token(), get("/api/notes/received"), null)).isEmpty();
+        call(other.token(), post("/api/notes/received/" + gotId + "/save"), null).andExpect(status().isNotFound());
+
+        // read, save to my notes, delete
+        assertThat(ok(friend.token(), post("/api/notes/received/" + gotId + "/read"), null).get("read").asBoolean()).isTrue();
+        assertThat(ok(friend.token(), get("/api/notes/received/unread"), null).get("unread").asLong()).isZero();
+        call(friend.token(), post("/api/notes/received/" + gotId + "/save"), null).andExpect(status().isCreated());
+        assertThat(ok(friend.token(), get("/api/notes"), null).findValuesAsText("body")).containsExactly("IFSC HDFC0001");
+        call(friend.token(), delete("/api/notes/received/" + gotId), null).andExpect(status().isNoContent());
+        assertThat(ok(friend.token(), get("/api/notes/received"), null)).isEmpty();
+        call(owner.token(), delete("/api/notes/" + id), null).andExpect(status().isNoContent());
+        assertThat(ok(owner.token(), get("/api/notes"), null)).isEmpty();
+    }
 }

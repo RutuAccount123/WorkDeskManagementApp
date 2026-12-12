@@ -2140,6 +2140,65 @@ function route(method, path, query, body, me) {
 
   // ----- personal leave: admins add / remove; everyone sees their own
   // ----- leave requests: apply; the one leave approver (chosen by a main admin) approves or rejects; approving adds the leave
+  // ----- personal notes: only the owner sees them (no admin view); a note can be sent as a copy
+  if (seg[0] === 'notes') {
+    db.notes ||= [];
+    db.noteShares ||= [];
+    const noteOut = (n) => ({ id: n.id, title: n.title, body: n.body, pinned: !!n.pinned, createdAt: n.createdAt, updatedAt: n.updatedAt });
+    const gotOut = (r) => ({ id: r.id, from: r.fromId ? empRef(r.fromId) : null, title: r.title, body: r.body, message: r.message, sentAt: r.sentAt, read: !!r.readAt });
+    const fill = (n) => {
+      const title = String(body.title || '').trim();
+      const text = String(body.body || '').trim();
+      if (!title && !text) throw bad('Write a title or some text');
+      if (title.length > 200) throw bad('Title is too long (200 characters at most)');
+      Object.assign(n, { title, body: text, updatedAt: nowIso(), ...(body.pinned != null ? { pinned: !!body.pinned } : {}) });
+    };
+    if (seg[1] === 'received') {
+      const mineGot = db.noteShares.filter((r) => r.toId === me.id);
+      if (!seg[2] && method === 'GET') return [...mineGot].sort((a, b) => b.sentAt.localeCompare(a.sentAt) || b.id - a.id).map(gotOut);
+      if (seg[2] === 'unread' && method === 'GET') return { unread: mineGot.filter((r) => !r.readAt).length };
+      const r = mineGot.find((x) => x.id === Number(seg[2]));
+      if (!r) throw notFound('Note');
+      if (seg[3] === 'read' && method === 'POST') { r.readAt ||= nowIso(); return gotOut(r); }
+      if (seg[3] === 'save' && method === 'POST') {
+        r.readAt ||= nowIso();
+        const n = { id: nextId(db.notes), ownerId: me.id, title: r.title || `Note from ${empById(r.fromId)?.fullName || 'someone'}`, body: r.body, pinned: false, createdAt: nowIso(), updatedAt: nowIso() };
+        db.notes.push(n);
+        return noteOut(n);
+      }
+      if (!seg[3] && method === 'DELETE') { db.noteShares = db.noteShares.filter((x) => x !== r); return null; }
+    }
+    const own = db.notes.filter((n) => n.ownerId === me.id);
+    if (!seg[1] && method === 'GET') {
+      return [...own].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id).map(noteOut);
+    }
+    if (!seg[1] && method === 'POST') {
+      const n = { id: nextId(db.notes), ownerId: me.id, pinned: false, createdAt: nowIso() };
+      fill(n);
+      db.notes.push(n);
+      return noteOut(n);
+    }
+    const n = own.find((x) => x.id === Number(seg[1]));
+    if (!n) throw notFound('Note');
+    if (!seg[2] && method === 'PUT') { fill(n); return noteOut(n); }
+    if (!seg[2] && method === 'DELETE') { db.notes = db.notes.filter((x) => x !== n); return null; }
+    if (seg[2] === 'send' && method === 'POST') {
+      const ids = [...new Set((body.toIds || []).map(Number))];
+      if (!ids.length) throw bad('Choose who to send it to');
+      ids.forEach((toId) => {
+        const to = db.employees.find((e) => e.id === toId);
+        if (!to) throw notFound('Employee');
+        if (to.id === me.id) throw bad('Choose other people, not yourself');
+        if (!to.active) throw bad(`${to.fullName} is not active`);
+      });
+      ids.forEach((toId) => {
+        db.noteShares.push({ id: nextId(db.noteShares), fromId: me.id, toId, title: n.title, body: n.body, message: String(body.message || '').trim(), sentAt: nowIso(), readAt: null });
+        notify(toId, null, 'NOTE_RECEIVED', `${me.fullName} sent you a note${n.title ? `: “${n.title}”` : ''} (see Notes → Received)`);
+      });
+      return { sent: ids.length };
+    }
+  }
+
   if (seg[0] === 'leave-requests') {
     db.leaveRequests ||= [];
     db.leaves ||= [];

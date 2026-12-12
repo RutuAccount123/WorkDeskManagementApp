@@ -12,5 +12,6 @@ export { profilePhotoService } from './profilePhotoService.js';
 export { publicFormService, formLinkUrl } from './publicFormService.js';
 export { ticketService } from './ticketService.js';
 export { leaveService, leaveRequestService } from './leaveService.js';
+export { noteService } from './noteService.js';
 export { instrumentService } from './instrumentService.js';
 export { policyService, publicPolicyService, policyLinkUrl, myPolicyService } from './policyService.js';

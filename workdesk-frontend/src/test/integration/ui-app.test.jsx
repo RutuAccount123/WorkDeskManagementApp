@@ -388,7 +388,14 @@ describe('permissions in the screens', () => {
     // Tasks opens on "Assigned to me"; the new task belongs to someone else, so it shows under Everyone
     expect(screen.getByRole('tab', { name: 'Assigned to me' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('tab', { name: 'Everyone' }));
-    expect(await screen.findByText('Scoped department task')).toBeInTheDocument();
+    // each lane shows 5 cards a page; on busy days the new task can be on a later page of "Due today"
+    const dueToday = (await screen.findByText('Due today', { selector: '.lane-title', exact: false })).closest('section');
+    while (!within(dueToday).queryByText('Scoped department task')) {
+      const next = within(dueToday).queryByRole('button', { name: 'Next page' });
+      if (!next || next.disabled) break;
+      await user.click(next);
+    }
+    expect(within(dueToday).getByText('Scoped department task')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add my work' })).not.toBeInTheDocument();
   });
 
