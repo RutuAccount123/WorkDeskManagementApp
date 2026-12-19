@@ -16,8 +16,13 @@ const monthTitle = (d) => d.toLocaleDateString('en-GB', { month: 'long', year: '
 
 /** Clicks a day on the leave calendar, moving to its month first. */
 async function clickDay(user, d) {
-  while (!screen.queryByText(monthTitle(d), { selector: '.leave-cal-head strong' })) {
-    await user.click(screen.getByRole('button', { name: 'Next month' }));
+  // go forward or back to the month of d (an earlier step may have moved the calendar past it)
+  const shown = () => screen.getByText(/^\w+ \d{4}$/, { selector: '.leave-cal-head strong' }).textContent;
+  const target = d.getFullYear() * 12 + d.getMonth();
+  for (let i = 0; i < 24 && shown() !== monthTitle(d); i += 1) {
+    const at = new Date(`1 ${shown()}`);
+    const back = at.getFullYear() * 12 + at.getMonth() > target;
+    await user.click(screen.getByRole('button', { name: back ? 'Previous month' : 'Next month' }));
   }
   await user.click(screen.getByRole('button', { name: new RegExp(`^${label(d)}`) }));
 }

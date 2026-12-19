@@ -7,6 +7,7 @@
 // ============================================================
 
 import { buildSeed, samplePolicies } from './data.js';
+import sampleBulletinSvg from '@/features/bulletin/sample-bulletin.svg?raw';
 
 const STORE_KEY = 'ewms_mock_db_v7';
 const AHEAD_DAYS = 7; // repeating tasks are created this many days ahead so they show in Week / Month views
@@ -2196,6 +2197,155 @@ function route(method, path, query, body, me) {
         notify(toId, null, 'NOTE_RECEIVED', `${me.fullName} sent you a note${n.title ? `: “${n.title}”` : ''} (see Notes → Received)`);
       });
       return { sent: ids.length };
+    }
+  }
+
+  // ----- pictures (events, bulletin) and the bulletin board (everyone reads; admins post)
+  db.images ||= [];
+  const storeImage = (base64) => {
+    if (!base64 || !/^[A-Za-z0-9+/=\s]+$/.test(base64)) throw bad('Choose a valid image file');
+    const img = { id: nextId(db.images), type: 'image/jpeg', data: base64 };
+    db.images.push(img);
+    return img.id;
+  };
+  const dropImage = (id) => { if (id) db.images = db.images.filter((x) => x.id !== id); };
+  const applyImage = (obj) => {
+    if (body.image) { const old = obj.imageId; obj.imageId = storeImage(body.image); dropImage(old); } else if (body.removeImage && obj.imageId) { dropImage(obj.imageId); obj.imageId = null; }
+  };
+  if (!db.bulletins) {
+    const id = nextId(db.images);
+    db.images.push({ id, type: 'image/svg+xml', data: btoa(unescape(encodeURIComponent(sampleBulletinSvg))) });
+    db.bulletins = [{ id: 1, title: 'Monthly bulletin (sample)', points: ['Achievements and rewards of the month', 'Events and exhibitions', 'Thought of the month', 'Company news', 'Feedback from our vendors'],
+      imageId: id, createdById: null, createdAt: nowIso() }];
+  }
+  if (seg[0] === 'images' && method === 'GET') {
+    const img = db.images.find((x) => x.id === Number(seg[1]));
+    if (!img) throw notFound('Image');
+    const bin = atob(img.data);
+    return new Response(Uint8Array.from(bin, (c) => c.charCodeAt(0)), { status: 200, headers: { 'Content-Type': img.type } });
+  }
+  if (seg[0] === 'bulletins') {
+    const out = (b) => ({ id: b.id, title: b.title, points: b.points, imageId: b.imageId ?? null, createdBy: b.createdById ? empRef(b.createdById) : null, createdAt: b.createdAt, canEdit: isAdmin });
+    if (!seg[1] && method === 'GET') return [...db.bulletins].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id).map(out);
+    needAdminRole();
+    const fill = (b) => {
+      const title = String(body.title || '').trim();
+      if (!title) throw bad('Give the post a title');
+      b.title = title;
+      b.points = String(body.points || '').split(/\r?\n/).map((l) => l.trim().replace(/^[-*•]\s*/, '').trim()).filter(Boolean);
+      applyImage(b);
+      if (!b.points.length && !b.imageId) throw bad('Add some points or a picture');
+    };
+    if (!seg[1] && method === 'POST') {
+      const b = { id: nextId(db.bulletins), createdById: me.id, createdAt: nowIso(), imageId: null };
+      fill(b);
+      db.bulletins.push(b);
+      db.employees.filter((x) => x.active && x.id !== me.id).forEach((x) => notify(x.id, null, 'BULLETIN', `📰 New in the bulletin: ${b.title}`));
+      return out(b);
+    }
+    const b = db.bulletins.find((x) => x.id === Number(seg[1]));
+    if (!b) throw notFound('Bulletin post');
+    if (method === 'PUT') { fill(b); return out(b); }
+    if (method === 'DELETE') { dropImage(b.imageId); db.bulletins = db.bulletins.filter((x) => x !== b); return null; }
+  }
+
+  // ----- company events: admins post; everyone sees them and is notified
+  if (seg[0] === 'company-events') {
+    db.companyEvents ||= [];
+    const KINDS = ['EXHIBITION', 'HEALTH', 'TRAINING', 'MEETING', 'CELEBRATION', 'SPORTS', 'OTHER'];
+    const today = localDay(new Date());
+    const daysAway = (d) => Math.round((new Date(`${d}T00:00`) - new Date(`${today}T00:00`)) / 86400000);
+    const hhmm = (t) => (t ? String(t).slice(0, 5) : null);
+    const fmtT = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const out = (e) => ({ id: e.id, title: e.title, kind: e.kind, date: e.date, startTime: e.startTime ? `${e.startTime}:00` : null, endTime: e.endTime ? `${e.endTime}:00` : null,
+      place: e.place, details: e.details, imageId: e.imageId ?? null, createdBy: e.createdById ? empRef(e.createdById) : null, createdAt: e.createdAt, daysAway: daysAway(e.date), canEdit: isAdmin });
+    const fill = (e, isNew) => {
+      const title = String(body.title || '').trim();
+      if (!title) throw bad('Give the event a title');
+      if (!KINDS.includes(String(body.kind || '').toUpperCase())) throw bad('Choose the kind of event');
+      if (!body.date) throw bad('Choose the date');
+      if ((isNew || body.date !== e.date) && body.date < today) throw bad('The date has passed: choose today or a later day');
+      const st = hhmm(body.startTime); const et = hhmm(body.endTime);
+      if (!st && et) throw bad('Give the start time too');
+      if (st && et && et <= st) throw bad('The end time must be after the start time');
+      Object.assign(e, { title, kind: body.kind.toUpperCase(), date: body.date, startTime: st, endTime: et, place: String(body.place || '').trim(), details: String(body.details || '').trim() });
+      applyImage(e);
+    };
+    const tell = (e, prefix) => {
+      const day = new Date(`${e.date}T00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+      const when = `${day}${e.startTime ? `, ${fmtT(e.startTime)}${e.endTime ? ` to ${fmtT(e.endTime)}` : ''}` : ''}`;
+      db.employees.filter((x) => x.active && x.id !== me.id).forEach((x) => notify(x.id, null, 'COMPANY_EVENT', `${prefix}${e.title} on ${when}${e.place ? ` at ${e.place}` : ''} (see Events)`));
+    };
+    if (!seg[1] && method === 'GET') {
+      const sorted = [...db.companyEvents].sort((a, b) => a.date.localeCompare(b.date) || String(a.startTime || '').localeCompare(String(b.startTime || '')) || a.id - b.id);
+      return { upcoming: sorted.filter((e) => e.date >= today).map(out), past: sorted.filter((e) => e.date < today).reverse().slice(0, 50).map(out) };
+    }
+    needAdminRole();
+    if (!seg[1] && method === 'POST') {
+      const e = { id: nextId(db.companyEvents), createdById: me.id, createdAt: nowIso() };
+      fill(e, true);
+      db.companyEvents.push(e);
+      if (body.notify !== false) tell(e, '📅 New event: ');
+      return out(e);
+    }
+    const e = db.companyEvents.find((x) => x.id === Number(seg[1]));
+    if (!e) throw notFound('Event');
+    if (method === 'PUT') { fill(e, false); if (body.notify) tell(e, '📅 Event updated: '); return out(e); }
+    if (method === 'DELETE') { dropImage(e.imageId); db.companyEvents = db.companyEvents.filter((x) => x !== e); return null; }
+  }
+
+  // ----- events: awards (rewards / appraisals). Everyone sees the wall; admins give; each winner is congratulated once
+  if (seg[0] === 'achievements') {
+    db.achievements ||= [];
+    const BADGES = ['TROPHY', 'STAR', 'TARGET', 'APPRAISAL', 'APPRECIATION', 'IDEA', 'TEAMWORK'];
+    const canDelete = (a) => isFullAdmin || (isAdmin && a.givenById === me.id);
+    const out = (a) => ({
+      id: a.id, title: a.title, badge: a.badge, message: a.message, team: a.team, givenBy: a.givenById ? empRef(a.givenById) : null,
+      createdAt: a.createdAt, recipients: a.winners.map((w) => empRef(w.id)), mine: a.winners.some((w) => w.id === me.id), canDelete: canDelete(a),
+    });
+    if (!seg[1] && method === 'GET') return [...db.achievements].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id).map(out);
+    const unseen = () => db.achievements.filter((a) => a.winners.some((w) => w.id === me.id && !w.seenAt)).sort((a, b) => a.id - b.id);
+    if (seg[1] === 'unseen' && method === 'GET') return unseen().map(out);
+    if (seg[1] === 'seen' && method === 'POST') {
+      const list = unseen();
+      list.forEach((a) => a.winners.forEach((w) => { if (w.id === me.id) w.seenAt = nowIso(); }));
+      return { seen: list.length };
+    }
+    if (!seg[1] && method === 'POST') {
+      needAdminRole();
+      const title = String(body.title || '').trim();
+      if (!title) throw bad('Give the award a title');
+      if (!BADGES.includes(String(body.badge || '').toUpperCase())) throw bad('Choose a badge');
+      const department = String(body.department || '').trim() || null;
+      const canSee = (d) => !isDepartmentAdmin || (me.accessibleDepartments || []).includes(d);
+      let winners;
+      if (department) {
+        if (!canSee(department)) throw forbidden();
+        winners = db.employees.filter((e) => e.active && e.department === department);
+        if (!winners.length) throw bad(`No active people in ${department}`);
+      } else {
+        winners = [...new Set((body.personIds || []).map(Number))].map((id) => {
+          const e = db.employees.find((x) => x.id === id);
+          if (!e) throw notFound('Employee');
+          if (!e.active) throw bad(`${e.fullName} is not active`);
+          if (e.id !== me.id && !canSee(e.department)) throw forbidden();
+          return e;
+        });
+        if (!winners.length) throw bad('Choose who gets the award');
+      }
+      const a = { id: nextId(db.achievements), title, badge: body.badge.toUpperCase(), message: String(body.message || '').trim(), team: department,
+        givenById: me.id, createdAt: nowIso(), winners: winners.map((e) => ({ id: e.id, seenAt: null })) };
+      db.achievements.push(a);
+      const text = `🎉 Congratulations! ${department ? `Your team ${department} got` : 'You got'} an award: “${title}” (see Events)`;
+      winners.forEach((e) => notify(e.id, null, 'ACHIEVEMENT', text));
+      return out(a);
+    }
+    const a = db.achievements.find((x) => x.id === Number(seg[1]));
+    if (!a) throw notFound('Award');
+    if (!seg[2] && method === 'DELETE') {
+      if (!canDelete(a)) throw forbidden();
+      db.achievements = db.achievements.filter((x) => x !== a);
+      return null;
     }
   }
 

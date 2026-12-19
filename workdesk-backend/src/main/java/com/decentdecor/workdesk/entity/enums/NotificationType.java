@@ -26,5 +26,11 @@ public enum NotificationType {
     /** A leave was approved and the employee handed their work to you. */
     LEAVE_HANDOVER,
     /** Someone sent me a note (Notes -> Received). */
-    NOTE_RECEIVED
+    NOTE_RECEIVED,
+    /** I (or my team) got an award (Events). */
+    ACHIEVEMENT,
+    /** A company event was posted or changed, or it is tomorrow (Events). */
+    COMPANY_EVENT,
+    /** A new post on the bulletin board (top bar -> Bulletin). */
+    BULLETIN
 }

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 import com.decentdecor.workdesk.service.SchedulerService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -52,6 +53,8 @@ class BusinessRulesIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired SchedulerService scheduler;
+    @Autowired com.decentdecor.workdesk.service.CompanyEventService companyEvents;
+    @Autowired com.decentdecor.workdesk.util.OfficeTime officeTime;
 
     static final ZoneId OFFICE = ZoneId.of("Asia/Kolkata");
     String admin;
@@ -1712,5 +1715,163 @@ class BusinessRulesIntegrationTest {
         assertThat(ok(friend.token(), get("/api/notes/received"), null)).isEmpty();
         call(owner.token(), delete("/api/notes/" + id), null).andExpect(status().isNoContent());
         assertThat(ok(owner.token(), get("/api/notes"), null)).isEmpty();
+    }
+
+    @Test
+    void awardsShowOnTheEventsWallAndCongratulateEachWinnerOnce() throws Exception {
+        Person winner = person("Award Winner");
+        Person colleague = person("Award Colleague");
+        String team = "Awards" + UUID.randomUUID().toString().substring(0, 6);
+        long[] teamIds = new long[2];
+        String[] teamTokens = new String[2];
+        for (int i = 0; i < 2; i++) {
+            String email = "team" + i + "." + UUID.randomUUID().toString().substring(0, 8) + "@company.com";
+            JsonNode e = read(call(admin, post("/api/employees"), Map.of("fullName", "Team Member " + i, "email", email, "password", "Start@1234",
+                    "role", "EMPLOYEE", "department", team)).andExpect(status().isCreated()).andReturn());
+            teamIds[i] = e.get("id").asLong();
+            teamTokens[i] = login(email, "Start@1234");
+        }
+
+        // only admins give awards; a badge and someone to give it to are needed
+        call(colleague.token(), post("/api/achievements"), map("title", "Self award", "badge", "STAR", "personIds", List.of(colleague.id())))
+                .andExpect(status().isForbidden());
+        call(admin, post("/api/achievements"), map("title", "No badge", "badge", "NOPE", "personIds", List.of(winner.id()))).andExpect(status().isBadRequest());
+        call(admin, post("/api/achievements"), map("title", "Nobody", "badge", "STAR", "personIds", List.of())).andExpect(status().isBadRequest());
+
+        // to a person
+        JsonNode a = read(call(admin, post("/api/achievements"), map("title", "Employee of the month", "badge", "TROPHY",
+                "message", "Great work on the launch", "personIds", List.of(winner.id()))).andExpect(status().isCreated()).andReturn());
+        long id = a.get("id").asLong();
+        assertThat(lastNote(winner.token()).get("type").asText()).isEqualTo("ACHIEVEMENT");
+        assertThat(lastNote(winner.token()).get("message").asText()).contains("Congratulations").contains("Employee of the month");
+
+        // the winner sees the congratulations once; after closing it, it does not come back
+        JsonNode unseen = ok(winner.token(), get("/api/achievements/unseen"), null);
+        assertThat(unseen.findValuesAsText("title")).containsExactly("Employee of the month");
+        assertThat(unseen.get(0).get("mine").asBoolean()).isTrue();
+        assertThat(ok(colleague.token(), get("/api/achievements/unseen"), null)).isEmpty();
+        assertThat(ok(winner.token(), post("/api/achievements/seen"), null).get("seen").asInt()).isEqualTo(1);
+        assertThat(ok(winner.token(), get("/api/achievements/unseen"), null)).isEmpty();
+
+        // everyone sees it on the wall; only admins may remove it
+        JsonNode onWall = ok(colleague.token(), get("/api/achievements"), null).get(0);
+        assertThat(onWall.get("id").asLong()).isEqualTo(id);
+        assertThat(onWall.get("recipients").get(0).get("fullName").asText()).isEqualTo("Award Winner");
+        assertThat(onWall.get("mine").asBoolean()).isFalse();
+        assertThat(onWall.get("canDelete").asBoolean()).isFalse();
+        call(colleague.token(), delete("/api/achievements/" + id), null).andExpect(status().isForbidden());
+
+        // to a whole team: every active person in that department gets it
+        JsonNode t = read(call(admin, post("/api/achievements"), map("title", "Best team of the quarter", "badge", "TEAMWORK",
+                "department", team)).andExpect(status().isCreated()).andReturn());
+        assertThat(t.get("team").asText()).isEqualTo(team);
+        assertThat(t.get("recipients").findValuesAsText("id")).containsExactlyInAnyOrder(String.valueOf(teamIds[0]), String.valueOf(teamIds[1]));
+        for (String token : teamTokens) {
+            assertThat(ok(token, get("/api/achievements/unseen"), null).findValuesAsText("title")).containsExactly("Best team of the quarter");
+            assertThat(lastNote(token).get("message").asText()).contains("Your team " + team);
+        }
+        call(admin, post("/api/achievements"), map("title", "Empty", "badge", "STAR", "department", "No Such Dept")).andExpect(status().isBadRequest());
+
+        call(admin, delete("/api/achievements/" + id), null).andExpect(status().isNoContent());
+        assertThat(ok(colleague.token(), get("/api/achievements"), null).findValuesAsText("title")).doesNotContain("Employee of the month");
+    }
+
+    @Test
+    void adminsPostCompanyEventsEveryoneSeesThemAndIsRemindedTheDayBefore() throws Exception {
+        Person staff = person("Event Viewer");
+        java.time.LocalDate today = officeTime.today();
+        String nextWeek = today.plusDays(7).toString();
+
+        call(staff.token(), post("/api/company-events"), map("title", "Party", "kind", "CELEBRATION", "date", nextWeek)).andExpect(status().isForbidden());
+        call(admin, post("/api/company-events"), map("title", "Old", "kind", "OTHER", "date", today.minusDays(1).toString())).andExpect(status().isBadRequest());
+        call(admin, post("/api/company-events"), map("title", "Bad kind", "kind", "NOPE", "date", nextWeek)).andExpect(status().isBadRequest());
+        call(admin, post("/api/company-events"), map("title", "Bad time", "kind", "OTHER", "date", nextWeek, "startTime", "11:00", "endTime", "10:00"))
+                .andExpect(status().isBadRequest());
+
+        JsonNode e = read(call(admin, post("/api/company-events"), map("title", "Health check camp", "kind", "HEALTH", "date", nextWeek,
+                "startTime", "10:00", "endTime", "13:00", "place", "Conference room", "details", "Free BP and sugar test. Come fasting."))
+                .andExpect(status().isCreated()).andReturn());
+        long id = e.get("id").asLong();
+        assertThat(lastNote(staff.token()).get("type").asText()).isEqualTo("COMPANY_EVENT");
+        assertThat(lastNote(staff.token()).get("message").asText()).contains("New event: Health check camp").contains("10:00 AM to 1:00 PM").contains("Conference room");
+
+        JsonNode list = ok(staff.token(), get("/api/company-events"), null);
+        JsonNode mine = null;
+        for (JsonNode x : list.get("upcoming")) if (x.get("id").asLong() == id) mine = x;
+        assertThat(mine).isNotNull();
+        assertThat(mine.get("daysAway").asLong()).isEqualTo(7);
+        assertThat(mine.get("details").asText()).isEqualTo("Free BP and sugar test. Come fasting.");
+        assertThat(mine.get("canEdit").asBoolean()).isFalse();
+        call(staff.token(), delete("/api/company-events/" + id), null).andExpect(status().isForbidden());
+
+        // moved to tomorrow: the reminder goes out once (from 9 am office time)
+        ok(admin, put("/api/company-events/" + id), map("title", "Health check camp", "kind", "HEALTH", "date", today.plusDays(1).toString(),
+                "startTime", "10:00", "place", "Conference room"));
+        boolean afterNine = !java.time.LocalDateTime.ofInstant(officeTime.now(), officeTime.zone()).toLocalTime().isBefore(java.time.LocalTime.of(9, 0));
+        int reminded = companyEvents.sendReminders();
+        if (afterNine) {
+            assertThat(reminded).isGreaterThanOrEqualTo(1);
+            assertThat(lastNote(staff.token()).get("message").asText()).startsWith("⏰ Tomorrow: Health check camp");
+            assertThat(companyEvents.sendReminders()).isZero();
+        } else {
+            assertThat(reminded).isZero();
+        }
+
+        call(admin, delete("/api/company-events/" + id), null).andExpect(status().isNoContent());
+        assertThat(ok(staff.token(), get("/api/company-events"), null).get("upcoming").findValuesAsText("title")).doesNotContain("Health check camp");
+    }
+
+    static String tinyPng() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(40, 30, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", out);
+        return java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+    }
+
+    @Test
+    void eventsCanHaveAPictureAndTheBulletinIsReadByEveryonePostedByAdmins() throws Exception {
+        Person staff = person("Bulletin Reader");
+        String nextWeek = officeTime.today().plusDays(7).toString();
+
+        // an event with a picture: stored as JPEG, anyone signed in can load it; it can be removed again
+        call(admin, post("/api/company-events"), map("title", "Bad pic", "kind", "OTHER", "date", nextWeek, "image", "bm90IGFuIGltYWdl"))
+                .andExpect(status().isBadRequest());
+        JsonNode ev = read(call(admin, post("/api/company-events"), map("title", "Exhibition with picture", "kind", "EXHIBITION",
+                "date", nextWeek, "image", tinyPng(), "notify", false)).andExpect(status().isCreated()).andReturn());
+        long imageId = ev.get("imageId").asLong();
+        call(staff.token(), get("/api/images/" + imageId), null).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/jpeg"));
+        JsonNode changed = ok(admin, put("/api/company-events/" + ev.get("id").asLong()), map("title", "Exhibition with picture",
+                "kind", "EXHIBITION", "date", nextWeek, "removeImage", true));
+        assertThat(changed.get("imageId").isNull()).isTrue();
+        call(staff.token(), get("/api/images/" + imageId), null).andExpect(status().isNotFound());
+        call(admin, delete("/api/company-events/" + ev.get("id").asLong()), null).andExpect(status().isNoContent());
+
+        // the bulletin starts with a sample post with a picture
+        JsonNode sample = null;
+        for (JsonNode b : ok(staff.token(), get("/api/bulletins"), null)) if (b.get("title").asText().equals("Monthly bulletin (sample)")) sample = b;
+        assertThat(sample).isNotNull();
+        assertThat(sample.get("points").size()).isEqualTo(5);
+        call(staff.token(), get("/api/images/" + sample.get("imageId").asLong()), null).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/svg+xml"));
+
+        // only admins post; a post needs points or a picture; everyone is told
+        call(staff.token(), post("/api/bulletins"), map("title", "Mine", "points", "x")).andExpect(status().isForbidden());
+        call(admin, post("/api/bulletins"), map("title", "Empty", "points", "  \n - ")).andExpect(status().isBadRequest());
+        JsonNode b = read(call(admin, post("/api/bulletins"), map("title", "December news",
+                "points", "- Sales up 12%\n\n• New showroom open\n Health camp on Saturday"))
+                .andExpect(status().isCreated()).andReturn());
+        assertThat(b.get("points").toString()).isEqualTo("[\"Sales up 12%\",\"New showroom open\",\"Health camp on Saturday\"]");
+        assertThat(lastNote(staff.token()).get("type").asText()).isEqualTo("BULLETIN");
+        assertThat(lastNote(staff.token()).get("message").asText()).contains("New in the bulletin: December news");
+        assertThat(ok(staff.token(), get("/api/bulletins"), null).get(0).get("title").asText()).isEqualTo("December news");
+        assertThat(ok(staff.token(), get("/api/bulletins"), null).get(0).get("canEdit").asBoolean()).isFalse();
+
+        JsonNode withPic = ok(admin, put("/api/bulletins/" + b.get("id").asLong()), map("title", "December news", "points", "", "image", tinyPng()));
+        assertThat(withPic.get("points").size()).isZero();
+        assertThat(withPic.get("imageId").isNull()).isFalse();
+        call(staff.token(), delete("/api/bulletins/" + b.get("id").asLong()), null).andExpect(status().isForbidden());
+        call(admin, delete("/api/bulletins/" + b.get("id").asLong()), null).andExpect(status().isNoContent());
+        call(staff.token(), get("/api/images/" + withPic.get("imageId").asLong()), null).andExpect(status().isNotFound());
     }
 }

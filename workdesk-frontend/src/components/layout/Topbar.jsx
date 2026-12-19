@@ -8,7 +8,7 @@ import { personColor } from '@/utils/colors.js';
 const dateFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Top bar: where you are, today's date, notifications, account. */
-export default function Topbar({ unread, onOpenNotifications }) {
+export default function Topbar({ unread, onOpenNotifications, bulletinNew }) {
   const { user, isAdmin } = useAuth();
   const { pathname } = useLocation();
   const title = pageTitle(pathname, isAdmin);
@@ -21,6 +21,10 @@ export default function Topbar({ unread, onOpenNotifications }) {
       </div>
       <div className="topbar-right">
         <span className="today">{dateFmt.format(new Date())}</span>
+        <Link to="/bulletin" className={`bulletin-btn${pathname === '/bulletin' ? ' on' : ''}`} aria-label={bulletinNew ? 'Bulletin, new posts' : 'Bulletin'}>
+          <span className="bulletin-btn-icon" aria-hidden="true">📰</span><span className="bulletin-btn-text">Bulletin</span>
+          {bulletinNew && <span className="bulletin-dot" aria-hidden="true">NEW</span>}
+        </Link>
         <button className="topbar-btn" onClick={onOpenNotifications} aria-label={`Notifications, ${unread} unread`}>
           <Icon name="bell" size={20} />
           {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}

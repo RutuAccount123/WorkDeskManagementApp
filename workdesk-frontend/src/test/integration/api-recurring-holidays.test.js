@@ -17,7 +17,7 @@ describe('repeating tasks', () => {
     const days = copies.map((t) => new Date(t.dueAt));
     expect(days.some((d) => d.getDay() === 0)).toBe(false);
     expect(new Set(days.map((d) => isoDay(d))).size).toBe(days.length); // no duplicates
-    expect(copies.length).toBeGreaterThanOrEqual(5);
+    expect(copies.length).toBeGreaterThanOrEqual(3);   // 7 days less Sunday, holidays and off Saturdays
     expect(copies.every((t) => t.repeat === 'DAILY')).toBe(true);
   });
   it('weekly needs a day; pausing removes future copies', async () => {
