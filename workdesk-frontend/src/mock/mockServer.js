@@ -2215,7 +2215,7 @@ function route(method, path, query, body, me) {
   if (!db.bulletins) {
     const id = nextId(db.images);
     db.images.push({ id, type: 'image/svg+xml', data: btoa(unescape(encodeURIComponent(sampleBulletinSvg))) });
-    db.bulletins = [{ id: 1, title: 'Monthly bulletin (sample)', points: ['Achievements and rewards of the month', 'Events and exhibitions', 'Thought of the month', 'Company news', 'Feedback from our vendors'],
+    db.bulletins = [{ id: 1, title: 'Monthly bulletin (sample)', points: [],
       imageId: id, createdById: null, createdAt: nowIso() }];
   }
   if (seg[0] === 'images' && method === 'GET') {
@@ -2234,7 +2234,7 @@ function route(method, path, query, body, me) {
       b.title = title;
       b.points = String(body.points || '').split(/\r?\n/).map((l) => l.trim().replace(/^[-*•]\s*/, '').trim()).filter(Boolean);
       applyImage(b);
-      if (!b.points.length && !b.imageId) throw bad('Add some points or a picture');
+      if (!b.imageId) throw bad('Add a picture');
     };
     if (!seg[1] && method === 'POST') {
       const b = { id: nextId(db.bulletins), createdById: me.id, createdAt: nowIso(), imageId: null };

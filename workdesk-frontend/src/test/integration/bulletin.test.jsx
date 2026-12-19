@@ -23,7 +23,7 @@ describe('bulletin', () => {
     expect(window.location.pathname).toBe('/bulletin');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Monthly bulletin (sample)' })).toBeInTheDocument();
-    expect(screen.getByText('Feedback from our vendors')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /points/i })).not.toBeInTheDocument();
     expect(await screen.findByRole('img', { name: 'Monthly bulletin (sample)' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add to bulletin' })).not.toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Bulletin' })).toBeInTheDocument();   // seen: no "new"
@@ -35,13 +35,11 @@ describe('bulletin', () => {
     const second = start('/bulletin');
     await user.click(await screen.findByRole('button', { name: '+ Add to bulletin' }));
     await user.type(screen.getByRole('textbox', { name: 'Title' }), 'December news');
+    expect(screen.queryByRole('textbox', { name: /Points/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Post' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Add some points or a picture');
-    await user.type(screen.getByRole('textbox', { name: /Points/ }), '- Sales up 12%{enter}Health camp on Saturday');
-    await user.click(screen.getByRole('button', { name: 'Post' }));
-    expect(await screen.findByText(/“December news” is on the bulletin/)).toBeInTheDocument();
-    expect(await screen.findByText('Sales up 12%')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Add a picture');
     second.unmount();
+    await bulletinService.create({ title: 'December news', image: PIXEL });
 
     tokenStore.set('mock-3');
     expect((await notificationService.list()).find((n) => n.type === 'BULLETIN').message).toBe('📰 New in the bulletin: December news');

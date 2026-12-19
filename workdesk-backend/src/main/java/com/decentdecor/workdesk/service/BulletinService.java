@@ -19,9 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The bulletin board (top bar -> Bulletin): posts with points and / or a picture, such as the monthly news, rewards,
- * events, a good thought or vendor feedback. Everyone reads it; admins post, change and remove; a new post notifies
- * everyone.
+ * The bulletin board (top bar -> Bulletin): picture posts, such as the monthly bulletin poster with the news, rewards,
+ * events, a good thought or vendor feedback. Every post has a picture (points are optional and not shown on the page).
+ * Everyone reads it; admins post, change and remove; a new post notifies everyone.
  */
 @Service
 public class BulletinService {
@@ -102,7 +102,7 @@ public class BulletinService {
             b.setImageId(null);
             images.delete(old);
         }
-        if (b.getPoints().isEmpty() && b.getImageId() == null) throw new BadRequestException("Add some points or a picture");
+        if (b.getImageId() == null) throw new BadRequestException("Add a picture");
         b.setUpdatedAt(time.now());
     }
 

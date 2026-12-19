@@ -1847,29 +1847,31 @@ class BusinessRulesIntegrationTest {
         call(staff.token(), get("/api/images/" + imageId), null).andExpect(status().isNotFound());
         call(admin, delete("/api/company-events/" + ev.get("id").asLong()), null).andExpect(status().isNoContent());
 
-        // the bulletin starts with a sample post with a picture
+        // the bulletin starts with a sample post: the wide poster, no points
         JsonNode sample = null;
-        for (JsonNode b : ok(staff.token(), get("/api/bulletins"), null)) if (b.get("title").asText().equals("Monthly bulletin (sample)")) sample = b;
+        for (JsonNode p : ok(staff.token(), get("/api/bulletins"), null)) if (p.get("title").asText().equals("Monthly bulletin (sample)")) sample = p;
         assertThat(sample).isNotNull();
-        assertThat(sample.get("points").size()).isEqualTo(5);
+        assertThat(sample.get("points").size()).isZero();
         call(staff.token(), get("/api/images/" + sample.get("imageId").asLong()), null).andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", "image/svg+xml"));
+                .andExpect(header().string("Content-Type", "image/svg+xml"))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("viewBox=\"0 0 1920 820\""));
 
-        // only admins post; a post needs points or a picture; everyone is told
-        call(staff.token(), post("/api/bulletins"), map("title", "Mine", "points", "x")).andExpect(status().isForbidden());
-        call(admin, post("/api/bulletins"), map("title", "Empty", "points", "  \n - ")).andExpect(status().isBadRequest());
-        JsonNode b = read(call(admin, post("/api/bulletins"), map("title", "December news",
-                "points", "- Sales up 12%\n\n• New showroom open\n Health camp on Saturday"))
+        // only admins post; a post needs a picture; everyone is told
+        call(staff.token(), post("/api/bulletins"), map("title", "Mine", "image", tinyPng())).andExpect(status().isForbidden());
+        call(admin, post("/api/bulletins"), map("title", "Only points", "points", "Sales up 12%")).andExpect(status().isBadRequest());
+        JsonNode b = read(call(admin, post("/api/bulletins"), map("title", "December news", "image", tinyPng()))
                 .andExpect(status().isCreated()).andReturn());
-        assertThat(b.get("points").toString()).isEqualTo("[\"Sales up 12%\",\"New showroom open\",\"Health camp on Saturday\"]");
+        long firstImage = b.get("imageId").asLong();
         assertThat(lastNote(staff.token()).get("type").asText()).isEqualTo("BULLETIN");
         assertThat(lastNote(staff.token()).get("message").asText()).contains("New in the bulletin: December news");
         assertThat(ok(staff.token(), get("/api/bulletins"), null).get(0).get("title").asText()).isEqualTo("December news");
         assertThat(ok(staff.token(), get("/api/bulletins"), null).get(0).get("canEdit").asBoolean()).isFalse();
 
-        JsonNode withPic = ok(admin, put("/api/bulletins/" + b.get("id").asLong()), map("title", "December news", "points", "", "image", tinyPng()));
-        assertThat(withPic.get("points").size()).isZero();
-        assertThat(withPic.get("imageId").isNull()).isFalse();
+        // a new picture replaces the old one; the picture cannot just be removed
+        call(admin, put("/api/bulletins/" + b.get("id").asLong()), map("title", "December news", "removeImage", true)).andExpect(status().isBadRequest());
+        JsonNode withPic = ok(admin, put("/api/bulletins/" + b.get("id").asLong()), map("title", "December news", "image", tinyPng()));
+        assertThat(withPic.get("imageId").asLong()).isNotEqualTo(firstImage);
+        call(staff.token(), get("/api/images/" + firstImage), null).andExpect(status().isNotFound());
         call(staff.token(), delete("/api/bulletins/" + b.get("id").asLong()), null).andExpect(status().isForbidden());
         call(admin, delete("/api/bulletins/" + b.get("id").asLong()), null).andExpect(status().isNoContent());
         call(staff.token(), get("/api/images/" + withPic.get("imageId").asLong()), null).andExpect(status().isNotFound());

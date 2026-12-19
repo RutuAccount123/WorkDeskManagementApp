@@ -12,8 +12,8 @@ export const lastSeenBulletin = (userId) => Number(localStorage.getItem(seenKey(
 export const markBulletinSeen = (userId, id) => localStorage.setItem(seenKey(userId), String(id || 0));
 
 /**
- * The bulletin board page (top bar -> Bulletin): posts with points and / or a picture (monthly news, rewards, events,
- * a good thought, vendor feedback...). Everyone reads; admins add, change and remove posts.
+ * The bulletin board page (top bar -> Bulletin): picture posts (the monthly bulletin poster with news, rewards, events,
+ * a good thought, vendor feedback...), each shown across the page. Everyone reads; admins add, change and remove posts.
  */
 export default function BulletinPage() {
   const { user, isAdmin } = useAuth();
@@ -59,11 +59,11 @@ export default function BulletinPage() {
           <ul className="bulletin-list">
             {(list || []).map((b) => (
               <li key={b.id} className="bulletin-post">
-                <h2>{b.title}</h2>
-                <p className="muted small">{fmtDate(b.createdAt)}{b.createdBy ? ` · ${b.createdBy.fullName}` : ''}</p>
-                {b.points.length > 0 && <ul className="bulletin-points">{b.points.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+                <div className="bulletin-post-head">
+                  <h2>{b.title}</h2>
+                  <p className="muted small">{fmtDate(b.createdAt)}{b.createdBy ? ` · ${b.createdBy.fullName}` : ''} · click the picture to see it full page</p>
+                </div>
                 {b.imageId != null && <StoredImage id={b.imageId} alt={b.title} className="bulletin-img" zoom />}
-                {b.imageId != null && <p className="muted small bulletin-zoom-hint">Click the picture to see it full size</p>}
                 {b.canEdit && (
                   <p className="row bulletin-actions">
                     <button type="button" className="link-btn" onClick={() => { setEditing(b); setMessage(''); window.scrollTo?.(0, 0); }}>Edit</button>
@@ -82,16 +82,15 @@ export default function BulletinPage() {
 function BulletinForm({ post, onCancel, onSaved }) {
   const isNew = !post.id;
   const [title, setTitle] = useState(post.title || '');
-  const [points, setPoints] = useState((post.points || []).join('\n'));
   const [picture, setPicture] = useState(post.imageId != null ? { id: post.imageId } : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const save = async () => {
     if (!title.trim()) { setError('Give the post a title.'); return; }
-    if (!points.trim() && !picture) { setError('Add some points or a picture.'); return; }
+    if (!picture) { setError('Add a picture.'); return; }
     setBusy(true); setError('');
-    const data = { title: title.trim(), points, ...imagePayload(post.imageId, picture) };
+    const data = { title: title.trim(), points: '', ...imagePayload(post.imageId, picture) };
     try {
       if (isNew) await bulletinService.create(data); else await bulletinService.update(post.id, data);
       onSaved(isNew ? `“${title.trim()}” is on the bulletin. Everyone got a notification.` : 'Post saved.');
@@ -104,11 +103,7 @@ function BulletinForm({ post, onCancel, onSaved }) {
       <label>Title
         <input value={title} maxLength={150} disabled={busy} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. December bulletin" />
       </label>
-      <label>Points (one per line)
-        <textarea rows={6} maxLength={4000} value={points} disabled={busy} onChange={(e) => setPoints(e.target.value)}
-          placeholder={'e.g.\nStar Performer: Accounts team\nHealth check camp on Saturday\nThought: Small steps every day lead to big results'} />
-      </label>
-      <ImageField label="Picture (optional)" value={picture} onChange={setPicture} disabled={busy} maxSide={2000} />
+      <ImageField label="Picture (a landscape image looks best)" value={picture} onChange={setPicture} disabled={busy} maxSide={2400} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>Cancel</button>

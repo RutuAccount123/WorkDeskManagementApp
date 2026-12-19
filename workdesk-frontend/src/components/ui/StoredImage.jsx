@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { imageService } from '@/services/index.js';
 import { encodeImage } from '@/utils/image.js';
-import Modal from './Modal.jsx';
 
 /** A stored picture (event / bulletin). With `zoom`, clicking it opens it full size. */
 export default function StoredImage({ id, alt, className = '', zoom = false }) {
@@ -18,12 +17,38 @@ export default function StoredImage({ id, alt, className = '', zoom = false }) {
   return (
     <>
       <button type="button" className="stored-img-btn" onClick={() => setOpen(true)} aria-label={`Open picture: ${alt}`}>{img}</button>
-      {open && (
-        <Modal title={alt} onClose={() => setOpen(false)}>
-          <img src={src} alt={alt} className="stored-img-full" />
-        </Modal>
-      )}
+      {open && <FullPageImage src={src} alt={alt} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * A picture over the whole page. It first fits the screen; "Actual size" (or clicking the picture) shows it at full
+ * width to read the small print, scrolling down. Esc or × closes it.
+ */
+function FullPageImage({ src, alt, onClose }) {
+  const [actual, setActual] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; };
+  }, [onClose]);
+  return (
+    <div className="image-viewer" role="dialog" aria-modal="true" aria-label={alt} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <header className="image-viewer-bar">
+        <strong>{alt}</strong>
+        <div className="row">
+          <button type="button" className="btn ghost small" onClick={() => setActual((a) => !a)}>{actual ? 'Fit to screen' : 'Actual size'}</button>
+          <a className="btn ghost small" href={src} download={`${alt || 'picture'}`}>Download</a>
+          <button type="button" className="image-viewer-close" onClick={onClose} aria-label="Close" autoFocus>×</button>
+        </div>
+      </header>
+      <div className={`image-viewer-stage${actual ? ' actual' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <img src={src} alt={alt} onClick={() => setActual((a) => !a)} />
+      </div>
+    </div>
   );
 }
 
