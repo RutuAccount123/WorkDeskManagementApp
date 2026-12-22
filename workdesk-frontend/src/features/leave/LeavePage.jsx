@@ -12,6 +12,11 @@ const STATUS = {
   REJECTED: { label: 'Rejected', cls: 'lr-rejected' },
   CANCELLED: { label: 'Cancelled', cls: 'lr-cancelled' },
 };
+/** The leave policy main admins set in Settings (defaults until the settings arrive). */
+export const policyOf = (settings) => ({ after: settings?.paidAfterMonths ?? 6, per: settings?.paidPerMonth ?? 1 });
+const perText = (per) => (per === 1 ? '1 a month' : `${per} a month`);
+export const paidRuleText = (p) => `${p.after === 0 ? 'From joining' : `From ${p.after} month${p.after === 1 ? '' : 's'} after joining`}: ${perText(p.per)}; unused ones add up.`;
+
 export const LEAVE_TYPES = [
   { key: 'PAID', label: 'Paid leave', hint: 'From 6 months after joining: 1 a month; unused ones add up.' },
   { key: 'UNPAID', label: 'Unpaid leave', hint: 'Any number of days, without pay.' },
@@ -90,9 +95,9 @@ export default function LeavePage() {
       </div>
       {tab === 'apply' && <ApplyLeave settings={settings} holidays={holidays} onSent={() => open('requests')} />}
       {tab === 'requests' && <MyRequests refresh={refresh} />}
-      {tab === 'summary' && <LeaveYear />}
+      {tab === 'summary' && <LeaveYear policy={policyOf(settings)} />}
       {tab === 'approve' && <ToApprove onChanged={loadSettings} refresh={refresh} />}
-      {tab === 'dashboard' && <LeaveDashboard canEdit={!!(settings?.canChange || settings?.iAmApprover)} />}
+      {tab === 'dashboard' && <LeaveDashboard canEdit={!!(settings?.canChange || settings?.iAmApprover)} policy={policyOf(settings)} />}
       {tab === 'settings' && <ApproverSettings settings={settings} onSaved={setSettings} />}
     </div>
   );
@@ -174,11 +179,11 @@ function ApplyLeave({ settings, holidays, onSent }) {
             <label key={t.key} className={`lr-type ${type === t.key ? 'on' : ''}`}>
               <input type="radio" name="leaveType" value={t.key} checked={type === t.key} onChange={() => chooseType(t.key)} />
               <strong>{t.label}</strong>
-              <span className="muted small">{t.hint}</span>
+              <span className="muted small">{t.key === 'PAID' ? paidRuleText(policyOf(settings)) : t.hint}</span>
             </label>
           ))}
         </div>
-        {type === 'PAID' && <PaidInfo balance={balance} />}
+        {type === 'PAID' && <PaidInfo balance={balance} policy={policyOf(settings)} />}
         {(type === 'PAID' || type === 'UNPAID') && (
           <div className="lr-halves" role="radiogroup" aria-label="Full or half day">
             {HALVES.map((h) => (
@@ -280,10 +285,10 @@ function sundayOf(d) {
 }
 
 /** Paid leave available now, or why there is none yet. */
-function PaidInfo({ balance }) {
+function PaidInfo({ balance, policy }) {
   if (!balance) return null;
   if (!balance.joiningDate) return <p className="error small">Your joining date is not saved yet, so paid leave cannot be counted. Ask an admin to add it in Leave → Leave dashboard.</p>;
-  if (!balance.earned) return <p className="notice small">Paid leave starts 6 months after joining: from <strong>{day(balance.paidFrom)}</strong>.</p>;
+  if (!balance.earned) return <p className="notice small">Paid leave starts {policy.after} month{policy.after === 1 ? '' : 's'} after joining: from <strong>{day(balance.paidFrom)}</strong>.</p>;
   return (
     <p className="notice small">
       Paid leave available now: <strong>{plural(Math.max(balance.balance, 0))}</strong>
@@ -442,7 +447,7 @@ function ToApprove({ onChanged, refresh }) {
 }
 
 /** Main admins: who receives and decides every leave request. */
-function ApproverSettings({ settings, onSaved }) {
+export function ApproverSettings({ settings, onSaved }) {
   const [people, setPeople] = useState([]);
   const [chosen, setChosen] = useState(settings?.approver ? String(settings.approver.id) : '');
   const [busy, setBusy] = useState(false);
@@ -481,7 +486,7 @@ function ApproverSettings({ settings, onSaved }) {
  * Leave dashboard (main admins and the leave approver): every employee's joining date, paid leave earned, used and
  * available, unpaid days and weekly offs. Main admins and the leave approver save the joining date here; paid leave needs it.
  */
-function LeaveDashboard({ canEdit }) {
+function LeaveDashboard({ canEdit, policy }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -504,7 +509,7 @@ function LeaveDashboard({ canEdit }) {
     return (
       <div className="lr-dashboard">
         <button type="button" className="btn ghost" onClick={() => setViewing(null)}>← All employees</button>
-        <LeaveYear employee={viewing} />
+        <LeaveYear employee={viewing} policy={policy} />
       </div>
     );
   }
@@ -516,7 +521,7 @@ function LeaveDashboard({ canEdit }) {
         <input type="search" placeholder="Search employee" aria-label="Search employee" value={search} onChange={(e) => setSearch(e.target.value)} />
         {missing > 0 && <span className="muted small">{missing} without a joining date: they cannot take paid leave yet.</span>}
       </div>
-      <p className="hint">Paid leave: 1 on the date 6 months after joining, then 1 more every month on that date. Unused ones add up; next month’s cannot be taken early. “Used” counts paid days waiting or approved.</p>
+      <p className="hint">Paid leave: {policy.per} on the date {policy.after} month{policy.after === 1 ? '' : 's'} after joining, then {policy.per} more every month on that date. Unused ones add up; next month’s cannot be taken early. “Used” counts paid days waiting or approved. Change this in Settings.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {saved && <p className="success" role="status">{saved}</p>}
       <div className="table-wrap">
@@ -570,7 +575,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * A year's leave record: totals (holidays, paid leave earned and taken, unpaid days, weekly offs) and one row per month.
  * employee: someone else's (dashboard); without it, my own.
  */
-function LeaveYear({ employee }) {
+function LeaveYear({ employee, policy = policyOf(null) }) {
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const [data, setData] = useState(null);
@@ -596,7 +601,7 @@ function LeaveYear({ employee }) {
         <>
           <p className="muted small">
             {data.joiningDate
-              ? <>Joined on <strong>{day(data.joiningDate)}</strong> · paid leave from <strong>{day(data.paidFrom)}</strong> (1 every month after that)</>
+              ? <>Joined on <strong>{day(data.joiningDate)}</strong> · paid leave from <strong>{day(data.paidFrom)}</strong> ({perText(policy.per)} after that)</>
               : 'Joining date not saved yet, so paid leave is not counted. An admin adds it in Leave → Leave dashboard.'}
           </p>
           <div className="lr-stats">

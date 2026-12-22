@@ -15,6 +15,8 @@ import { groupFmsTasks } from '@/features/tasks/taskGroups.js';
 import { Link } from 'react-router-dom';
 import EmployeeProfileCard from '@/features/dashboard/EmployeeProfileCard.jsx';
 import { useOpenTask } from '@/features/tickets/ticketLink.js';
+import IdCard, { downloadIdCardPdf } from '@/features/profile/IdCard.jsx';
+import PointsCard from '@/features/profile/PointsCard.jsx';
 
 /** Personal home: today's reminder, day/week/month/year views, and monthly performance. */
 export default function MyWork({ personalDashboard = false }) {
@@ -27,6 +29,7 @@ export default function MyWork({ personalDashboard = false }) {
   const [openId, setOpenId] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [desktop, setDesktop] = useState(desktopEnabled());
+  const [photoUrl, setPhotoUrl] = useState(null);
   const bump = useCallback(() => setRefresh((n) => n + 1), []);
   const openTask = useOpenTask(setOpenId);
 
@@ -67,6 +70,23 @@ export default function MyWork({ personalDashboard = false }) {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+  // My Profile (admins): the ID card and my points by month. No calendar, leave, task lists or task buttons.
+  if (personalDashboard) {
+    return (
+      <div className="page">
+        <header className="page-head hero">
+          <div>
+            <h1>{greeting}, {user.fullName.split(' ')[0]}</h1>
+            <p className="muted">Your ID card and your points, month by month.</p>
+          </div>
+          <button type="button" className="btn primary" onClick={() => downloadIdCardPdf(user, photoUrl)}>⬇ Download ID card (PDF)</button>
+        </header>
+        <IdCard person={user} onPhoto={setPhotoUrl} />
+        <PointsCard today={today} refreshKey={refresh} />
+      </div>
+    );
+  }
 
   return (
     <div className="page">

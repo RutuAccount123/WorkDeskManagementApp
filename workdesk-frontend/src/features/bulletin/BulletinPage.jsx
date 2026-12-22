@@ -40,7 +40,7 @@ export default function BulletinPage() {
     <div className="page bulletin-page">
       <header className="page-head bulletin-hero">
         <div>
-          <h1>📰 Bulletin</h1>
+          <h1><span aria-hidden="true" className="bulletin-h1-icon">📰 </span>Bulletin</h1>
           <p>News, rewards, events, good thoughts and feedback: everything worth sharing, in one place.</p>
         </div>
         {isAdmin && !editing && <button type="button" className="btn primary" onClick={() => { setEditing({}); setMessage(''); }}>+ Add to bulletin</button>}

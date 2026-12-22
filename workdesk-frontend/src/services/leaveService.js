@@ -19,6 +19,8 @@ export const leaveRequestService = {
   settings: () => http('/api/leave-requests/settings'),
   /** Main admins: the person who receives and decides every leave request (null = nobody). */
   changeApprover: (approverId) => http('/api/leave-requests/settings', { method: 'PUT', body: { approverId } }),
+  /** Main admins: the leave policy for everyone. Paid leave starts paidAfterMonths after joining, then paidPerMonth a month. */
+  setPolicy: (paidAfterMonths, paidPerMonth) => http('/api/leave-requests/policy', { method: 'PUT', body: { paidAfterMonths, paidPerMonth } }),
   mine: () => http('/api/leave-requests/mine'),
   /** { startDate, endDate, reason, reportingId, leaveType: PAID | UNPAID | WEEKLY_OFF } */
   apply: (data) => http('/api/leave-requests', { method: 'POST', body: data }),

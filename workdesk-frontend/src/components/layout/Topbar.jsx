@@ -7,17 +7,24 @@ import { personColor } from '@/utils/colors.js';
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-/** Top bar: where you are, today's date, notifications, account. */
+/** Top bar (there is no side menu): Home, where you are, today's date, bulletin, notifications, account. */
 export default function Topbar({ unread, onOpenNotifications, bulletinNew }) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isFullAdmin } = useAuth();
   const { pathname } = useLocation();
-  const title = pageTitle(pathname, isAdmin);
+  const title = pageTitle(pathname, { isAdmin, isFullAdmin });
+  const atHome = pathname === '/';
 
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <span className="mobile-brand">{APP_NAME}</span>
-        <p className="crumbs"><span>{APP_NAME}</span><span aria-hidden="true">/</span><strong>{title}</strong></p>
+        <Link to="/" className="topbar-home" aria-label="Home: all of Work Desk">
+          <img src="/decent-decor-login.png" alt="" className="topbar-logo" />
+          <span className="topbar-app">{APP_NAME}</span>
+        </Link>
+        {!atHome && (
+          <Link to="/" className="btn ghost small topbar-home-btn"><Icon name="home" size={16} /> Home</Link>
+        )}
+        {!atHome && <p className="crumbs"><span aria-hidden="true">/</span><strong>{title}</strong></p>}
       </div>
       <div className="topbar-right">
         <span className="today">{dateFmt.format(new Date())}</span>

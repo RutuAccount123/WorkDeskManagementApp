@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { employeeService, taskService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
-import { PRIORITIES, PRIORITY_LABEL, STATUS_LABEL } from '@/utils/format.js';
-import TaskBoard from '@/features/tasks/TaskBoard.jsx';
+import { PRIORITIES, PRIORITY_LABEL, STATUS_LABEL, fmtDate, isoDay } from '@/utils/format.js';
+import TaskTable from '@/features/tasks/TaskTable.jsx';
 import TaskForm from '@/features/tasks/TaskForm.jsx';
 import AddWorkForm from '@/features/my-work/AddWorkForm.jsx';
 import TaskPanel from '@/features/tasks/TaskPanel.jsx';
@@ -26,6 +26,35 @@ const SCOPES = [
   { key: 'review', label: 'To review' },
 ];
 
+/** Due-date choices on the Tasks page. */
+const DATE_VIEWS = [
+  { key: '', label: 'Any date' },
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'week', label: 'This week' },
+  { key: 'last-week', label: 'Last week' },
+  { key: 'month', label: 'This month' },
+  { key: 'last-month', label: 'Last month' },
+  { key: 'custom', label: 'Pick dates' },
+];
+
+/** The chosen due-date range as { from, to } (yyyy-mm-dd, both days included), or null for any date. */
+function dueRange(date, from, to) {
+  const today = new Date();
+  const day = (offset) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+  const monday = (weeksBack) => day(-((today.getDay() + 6) % 7) - 7 * weeksBack);
+  const week = (weeksBack) => { const m = monday(weeksBack); return { from: isoDay(m), to: isoDay(new Date(m.getFullYear(), m.getMonth(), m.getDate() + 6)) }; };
+  const month = (back) => ({ from: isoDay(new Date(today.getFullYear(), today.getMonth() - back, 1)), to: isoDay(new Date(today.getFullYear(), today.getMonth() - back + 1, 0)) });
+  if (date === 'today') return { from: isoDay(today), to: isoDay(today) };
+  if (date === 'yesterday') return { from: isoDay(day(-1)), to: isoDay(day(-1)) };
+  if (date === 'week') return week(0);          // Monday to Sunday
+  if (date === 'last-week') return week(1);
+  if (date === 'month') return month(0);
+  if (date === 'last-month') return month(1);
+  if (date === 'custom' && from) return { from, to: to && to >= from ? to : from };
+  return null;
+}
+
 export default function Tasks() {
   const { isAdmin, user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -46,11 +75,22 @@ export default function Tasks() {
   const dueToday = params.get('dueToday') === '1';
   const completedThisWeek = params.get('completedThisWeek') === '1';
   const q = params.get('q') || '';
+  const date = params.get('date') || '';            // due date: today | week | month | custom (from / to)
+  const from = params.get('from') || '';
+  const to = params.get('to') || '';
+  const range = dueRange(date, from, to);
   const openId = params.get('open');
 
   const setParam = (k, v) => {
     const next = new URLSearchParams(params);
     if (v) next.set(k, v); else next.delete(k);
+    setParams(next, { replace: true });
+  };
+  const setDate = (key) => {
+    const next = new URLSearchParams(params);
+    if (key) next.set('date', key); else next.delete('date');
+    if (key !== 'custom') { next.delete('from'); next.delete('to'); }
+    else if (!next.get('from')) { const t = isoDay(new Date()); next.set('from', t); next.set('to', t); }
     setParams(next, { replace: true });
   };
 
@@ -60,6 +100,7 @@ export default function Tasks() {
       const { statuses } = statusView;
       const results = await taskService.list({
         scope, status: statuses, assigneeId: scope === 'all' ? assigneeId : '', priority, overdue: overdue || '', q,
+        ...(range ? { workFrom: range.from, workTo: range.to, withPlanned: true } : {}),
       });
       const today = new Date();
       const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -69,6 +110,8 @@ export default function Tasks() {
       weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
       setTasks(results.filter((task) => {
         if (statusView.pending !== undefined && !!task.pending !== statusView.pending) return false;
+        // date-wise: the task's due date is in the chosen days
+        if (range && (!task.dueAt || isoDay(new Date(task.dueAt)) < range.from || isoDay(new Date(task.dueAt)) > range.to)) return false;
         if (dueToday && task.pending) return false;
         if (dueToday && (!task.dueAt || new Date(task.dueAt) < todayStart || new Date(task.dueAt) >= tomorrowStart)) return false;
         if (completedThisWeek && (!task.completedAt || new Date(task.completedAt) < weekStart || new Date(task.completedAt) >= tomorrowStart)) return false;
@@ -77,15 +120,12 @@ export default function Tasks() {
     } catch (e) {
       setError(e.message);
     }
-  }, [scope, view, assigneeId, priority, overdue, dueToday, completedThisWeek, q]);
+  }, [scope, view, assigneeId, priority, overdue, dueToday, completedThisWeek, q, range?.from, range?.to]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setSelectedTaskIds([]); }, [scope, view, assigneeId, priority, overdue, dueToday, completedThisWeek, q]);
   useEffect(() => { if (isAdmin) employeeService.list().then(setEmployees).catch(() => {}); }, [isAdmin]);
 
-  // One group picked (Pending, Overdue, Due today, Needs review, Done…, e.g. from a dashboard card): show it as rows.
-  // Looking at everything (Open / All): show the lanes side by side as columns.
-  const singleGroup = overdue || dueToday || completedThisWeek || !['open', 'all'].includes(view);
 
   const reviewableTasks = tasks
     ? groupFmsTasks(tasks).filter((task) => task.status === 'SUBMITTED'
@@ -148,8 +188,10 @@ export default function Tasks() {
           <h1>{isAdmin ? 'Tasks' : 'My tasks'}</h1>
           <p className="muted">{tasks ? `${groupFmsTasks(tasks).length} shown` : ' '}</p>
         </div>
-        <div className="row">
-          {!isAdmin && <button className="btn ghost" onClick={() => setEditing({ own: true })}>Add my work</button>}
+        <div className="row tasks-head-actions">
+          <Link to="/tickets" className="btn ghost">🎫 Tickets</Link>
+          <Link to="/recurring" className="btn ghost">🔁 Repeating tasks</Link>
+          <button className="btn add-work-btn" onClick={() => setEditing({ own: true })}><span aria-hidden="true">＋</span> Add my work</button>
           {isAdmin && tasks?.length > 0 && (selectMode
             ? <button className="btn ghost" onClick={exitSelectMode}>Cancel selection</button>
             : <button className="btn ghost" onClick={() => setSelectMode(true)}>Select tasks</button>)}
@@ -193,6 +235,26 @@ export default function Tasks() {
           Overdue only
         </label>
       </div>
+      <div className="filters date-filter" role="group" aria-label="Due date">
+        <span className="date-filter-label">Due date</span>
+        <div className="segmented" role="tablist" aria-label="Due date range">
+          {DATE_VIEWS.map((d) => (
+            <button key={d.key} role="tab" aria-selected={date === d.key} className={date === d.key ? 'on' : ''}
+              onClick={() => setDate(d.key)}>{d.label}</button>
+          ))}
+        </div>
+        {date === 'custom' && (
+          <>
+            <label className="date-filter-day">From
+              <input type="date" value={from} max={to || undefined} onChange={(e) => setParam('from', e.target.value)} />
+            </label>
+            <label className="date-filter-day">To
+              <input type="date" value={to} min={from || undefined} onChange={(e) => setParam('to', e.target.value)} />
+            </label>
+          </>
+        )}
+        {range && <span className="muted small date-filter-shown">{range.from === range.to ? fmtDate(`${range.from}T00:00`) : `${fmtDate(`${range.from}T00:00`)} – ${fmtDate(`${range.to}T00:00`)}`}</span>}
+      </div>
 
       {error && <p className="error">{error}</p>}
       {selectableIds.length > 0 && (
@@ -215,8 +277,8 @@ export default function Tasks() {
         </div>
       )}
       {tasks === null ? <p className="muted">Loading…</p> : (
-        <TaskBoard tasks={tasks} onOpen={(id) => setParam('open', String(id))} showAssignee={scope !== 'assigned'}
-          cardLayout columns={!singleGroup} pageSize={5}
+        <TaskTable key={[scope, view, assigneeId, priority, overdue, dueToday, completedThisWeek, q, range?.from, range?.to].join('|')}
+          tasks={tasks} onOpen={(id) => setParam('open', String(id))} onChanged={load}
           selectableTaskIds={selectableIds} selectedTaskIds={selectedTaskIds} onToggleTask={toggleTaskSelection}
           emptyText={scope === 'review' ? 'Nothing waiting for your review.'
             : scope === 'created' ? 'You haven’t assigned any matching tasks to others.'

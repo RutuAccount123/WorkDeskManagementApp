@@ -7,7 +7,7 @@ import { encodeImage } from '@/utils/image.js';
 import { personColor } from '@/utils/colors.js';
 import { matchesPerson } from '@/utils/personSearch.js';
 
-const EMPTY = { employeeCode: '', fullName: '', email: '', password: '', role: 'EMPLOYEE', departmentAdmin: false, accessibleDepartments: [], department: '', designation: '', phone: '' };
+const EMPTY = { employeeCode: '', fullName: '', email: '', password: '', role: 'EMPLOYEE', departmentAdmin: false, accessibleDepartments: [], department: '', designation: '', phone: '', bloodGroup: '' };
 
 function EmployeeForm({ employee, departments, onClose, onSaved }) {
   const [form, setForm] = useState(employee ? {
@@ -122,6 +122,12 @@ function EmployeeForm({ employee, departments, onClose, onSaved }) {
         <div className="grid-2">
           <label>Work email<input type="email" value={form.email} onChange={set('email')} required /></label>
           <label>Phone<input value={form.phone || ''} onChange={set('phone')} /></label>
+          <label>Blood group
+            <select value={form.bloodGroup || ''} onChange={set('bloodGroup')}>
+              <option value="">Not set</option>
+              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </label>
         </div>
         <div className="grid-2">
           <label>Department

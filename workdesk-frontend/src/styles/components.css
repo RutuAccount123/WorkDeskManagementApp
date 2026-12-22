@@ -250,12 +250,12 @@ a.stat:hover { text-decoration: none; border-color: var(--border-strong); box-sh
 .back-arrow {
   align-self: flex-start; display: inline-grid; place-items: center;
   width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 0;
-  background: linear-gradient(135deg, var(--primary), var(--primary-hover)); color: #fff;
+  background: var(--primary); color: #fff;
   font-size: 34px; font-weight: 900; line-height: 1; cursor: pointer;
-  box-shadow: 0 6px 16px rgba(35, 121, 127, .35);
+  box-shadow: 0 6px 16px rgba(10, 116, 163, .35);
   transition: transform .15s ease, box-shadow .15s ease;
 }
-.back-arrow:hover { transform: translateX(-3px) scale(1.06); box-shadow: 0 8px 22px rgba(35, 121, 127, .45); background: linear-gradient(135deg, var(--primary-hover), var(--primary-hover)); }
+.back-arrow:hover { transform: translateX(-3px) scale(1.06); box-shadow: 0 8px 22px rgba(10, 116, 163, .45); background: var(--primary-hover); }
 .back-arrow:active { transform: scale(.96); }
 .back-arrow:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .task-page .back-arrow { margin-bottom: 0; }

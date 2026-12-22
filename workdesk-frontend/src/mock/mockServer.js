@@ -1053,7 +1053,7 @@ function route(method, path, query, body, me) {
       if (body.departmentAdmin && (body.role !== 'ADMIN' || !body.department || accessibleDepartments.length === 0)) {
         throw bad('Choose the admin home department and at least one department they can access');
       }
-      const e = { id: nextId(db.employees), employeeCode: body.employeeCode || null, fullName: body.fullName.trim(), email, password: body.password, role: body.role, departmentAdmin: body.departmentAdmin === true, accessibleDepartments, department: body.department || null, designation: body.designation || null, phone: body.phone || null, active: true, createdAt: nowIso() };
+      const e = { id: nextId(db.employees), employeeCode: body.employeeCode || null, fullName: body.fullName.trim(), email, password: body.password, role: body.role, departmentAdmin: body.departmentAdmin === true, accessibleDepartments, department: body.department || null, designation: body.designation || null, phone: body.phone || null, bloodGroup: body.bloodGroup || null, active: true, createdAt: nowIso() };
       db.employees.push(e);
       return empOut(e);
     }
@@ -1082,7 +1082,7 @@ function route(method, path, query, body, me) {
       if (body.departmentAdmin && (body.role !== 'ADMIN' || !body.department || accessibleDepartments.length === 0)) {
         throw bad('Choose the admin home department and at least one department they can access');
       }
-      Object.assign(e, { employeeCode: body.employeeCode || null, fullName: body.fullName.trim(), email, role: body.role, departmentAdmin: body.departmentAdmin === true, accessibleDepartments, department: body.department || null, designation: body.designation || null, phone: body.phone || null });
+      Object.assign(e, { employeeCode: body.employeeCode || null, fullName: body.fullName.trim(), email, role: body.role, departmentAdmin: body.departmentAdmin === true, accessibleDepartments, department: body.department || null, designation: body.designation || null, phone: body.phone || null, bloodGroup: body.bloodGroup || null });
       return empOut(e);
     }
     return empOut(e);
@@ -2376,8 +2376,12 @@ function route(method, path, query, body, me) {
       const last = new Date(y, m - 1 + n + 1, 0).getDate();
       return localDay(new Date(y, m - 1 + n, Math.min(d, last)));
     };
-    const paidFrom = (j) => (j ? addMonths(j, 6) : null);
-    const earned = (j, asOf) => { if (!j) return 0; let n = 0; while (addMonths(j, 6 + n) <= asOf) n += 1; return n; };
+    // the leave policy main admins set in Settings: paid leave starts AFTER months after joining, then PER a month
+    db.leavePolicy ||= { after: 6, per: 1 };
+    const { after: AFTER, per: PER } = db.leavePolicy;
+    const paidFrom = (j) => (j ? addMonths(j, AFTER) : null);
+    const months = (j, asOf) => { if (!j) return 0; let n = 0; while (addMonths(j, AFTER + n) <= asOf) n += 1; return n; };
+    const earned = (j, asOf) => months(j, asOf) * PER;
     const live = (empId) => db.leaveRequests.filter((x) => x.employeeId === empId && (x.status === 'PENDING' || x.status === 'APPROVED'));
     const paidUsed = (empId) => live(empId).filter((x) => x.leaveType === 'PAID').reduce((n, x) => n + amountOf(x), 0);
     const balanceOf = (e) => {
@@ -2387,7 +2391,7 @@ function route(method, path, query, body, me) {
       const got = earned(e.joiningDate, today); const used = paidUsed(e.id);
       return {
         employee: empRef(e.id), joiningDate: e.joiningDate || null, paidFrom: paidFrom(e.joiningDate), earned: got, used, balance: got - used,
-        nextPaidOn: e.joiningDate ? addMonths(e.joiningDate, 6 + got) : null,
+        nextPaidOn: e.joiningDate ? addMonths(e.joiningDate, AFTER + months(e.joiningDate, today)) : null,
         paidTaken: ok.filter((x) => x.leaveType === 'PAID').reduce((n, x) => n + amountOf(x), 0),
         unpaidDays: ok.filter((x) => (x.leaveType || 'UNPAID') === 'UNPAID').reduce((n, x) => n + amountOf(x), 0),
         weeklyOffs: ok.filter((x) => x.leaveType === 'WEEKLY_OFF').length,
@@ -2462,7 +2466,16 @@ function route(method, path, query, body, me) {
       approver: approver ? empRef(approver.id) : null, iAmApprover,
       canReview: iAmApprover || db.leaveRequests.some((r) => r.reportingId === me.id), canChange: isFullAdmin,
       waiting: db.leaveRequests.filter(waitsForMe).length,
+      paidAfterMonths: AFTER, paidPerMonth: PER,
     });
+    if (seg[1] === 'policy' && method === 'PUT') {
+      if (!isFullAdmin) throw forbidden();
+      const a = Number(body.paidAfterMonths); const p = Number(body.paidPerMonth);
+      if (!Number.isInteger(a) || a < 0 || a > 24) throw bad('Paid leave can start 0 to 24 months after joining');
+      if (!Number.isInteger(p) || p < 1 || p > 5) throw bad('Choose 1 to 5 paid leaves a month');
+      db.leavePolicy = { after: a, per: p };
+      return { ...settingsOut(), paidAfterMonths: a, paidPerMonth: p };
+    }
     if (seg[1] === 'settings') {
       if (method === 'GET') return settingsOut();
       if (method === 'PUT') {
@@ -2532,7 +2545,7 @@ function route(method, path, query, body, me) {
       if (type === 'PAID') {
         if (!me.joiningDate) throw bad('Your joining date is not saved yet, so paid leave cannot be counted. Ask an admin to add it in Leave → Leave dashboard');
         const today = localDay(new Date());
-        if (today < paidFrom(me.joiningDate)) throw bad(`Paid leave starts 6 months after joining: from ${dayFmt(paidFrom(me.joiningDate))}. Choose unpaid leave or a weekly off`);
+        if (today < paidFrom(me.joiningDate)) throw bad(`Paid leave starts ${AFTER} months after joining: from ${dayFmt(paidFrom(me.joiningDate))}. Choose unpaid leave or a weekly off`);
         const left = earned(me.joiningDate, today) - paidUsed(me.id);
         if (amount > left) throw bad(`You have ${plural(Math.max(left, 0))} of paid leave now, and this needs ${plural(amount)}. Next month's paid leave cannot be taken early. Ask for fewer days, or choose unpaid leave`);
       }

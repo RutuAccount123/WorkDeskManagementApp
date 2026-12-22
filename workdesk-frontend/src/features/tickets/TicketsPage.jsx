@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ticketService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 import TicketCard from './TicketCard.jsx';
+import BackToTasks from '@/components/ui/BackToTasks.jsx';
 
 const SCOPES = [
   { key: 'assigned', label: 'Assigned to me' },
@@ -39,6 +40,7 @@ export default function TicketsPage() {
 
   return (
     <div className="page">
+      <BackToTasks />
       <header className="page-head">
         <div>
           <h1>Tickets</h1>

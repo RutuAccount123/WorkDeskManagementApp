@@ -7,8 +7,8 @@ import Congratulations from '@/features/events/Congratulations.jsx';
 import EventReminderPopup from '@/features/events/EventReminderPopup.jsx';
 import { BULLETIN_SEEN, lastSeenBulletin } from '@/features/bulletin/BulletinPage.jsx';
 import { desktopEnabled, showDesktop } from '@/features/notifications/desktopNotify.js';
-import Sidebar, { MobileTabs } from './Sidebar.jsx';
 import Topbar from './Topbar.jsx';
+import SectionNav from './SectionNav.jsx';
 
 const POLL_MS = 60000;
 
@@ -46,14 +46,13 @@ export default function AppLayout() {
 
   return (
     <div className="app-shell">
-      <Sidebar />
       <div className="app-main">
         <Topbar unread={unread} onOpenNotifications={() => setShowNotes(true)} bulletinNew={bulletinNew} />
+        <SectionNav />
         <main className="app-content">
           <Outlet />
         </main>
       </div>
-      <MobileTabs />
       {showNotes && <NotificationPanel onClose={() => setShowNotes(false)} onChange={setUnread} />}
       <EventReminderPopup />
       <Congratulations />

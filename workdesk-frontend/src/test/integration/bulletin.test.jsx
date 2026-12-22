@@ -19,14 +19,14 @@ describe('bulletin', () => {
     tokenStore.set('mock-3');   // Rahul: a new post is waiting (the sample)
     const first = start('/');
     await user.click(await screen.findByRole('link', { name: 'Bulletin, new posts' }));
-    expect(await screen.findByRole('heading', { level: 1, name: '📰 Bulletin' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bulletin' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/bulletin');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Monthly bulletin (sample)' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: /points/i })).not.toBeInTheDocument();
     expect(await screen.findByRole('img', { name: 'Monthly bulletin (sample)' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add to bulletin' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Bulletin' })).toBeInTheDocument();   // seen: no "new"
+    expect(await within(document.querySelector('.topbar')).findByRole('link', { name: 'Bulletin' })).toBeInTheDocument();   // seen: no "new"
     first.unmount();
 
     await expect(bulletinService.create({ title: 'x', points: 'y' })).rejects.toMatchObject({ status: 403 });

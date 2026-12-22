@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/app/App.jsx';
-import { ADMIN_NAV, EMPLOYEE_NAV } from '@/config/navigation.js';
+import { groupFmsTasks } from '@/features/tasks/taskGroups.js';
+import { appsFor } from '@/config/navigation.js';
 import { tokenStore } from '@/services/http.js';
 import { authService, employeeService, leaveService, recurringService, taskService, ticketService } from '@/services/index.js';
 
@@ -21,7 +22,15 @@ async function loginAs(label) {
   return user;
 }
 const topTitle = () => document.querySelector('.crumbs strong')?.textContent;
-const pageTitle = async () => (await screen.findByRole('heading', { level: 1 })).textContent;
+/** The topic links in a group's topic bar (not its Back arrow). */
+const topicsIn = (bar) => within(bar).getAllByRole('link').filter((l) => l.getAttribute('aria-label') !== 'Back to Home').map((l) => l.textContent);
+/** From Home: open a group card, then (optionally) a topic in that group's topic bar. */
+async function openFromHome(user, group, topic) {
+  await user.click(await screen.findByRole('link', { name: group }));
+  if (topic) await user.click(within(await screen.findByRole('navigation', { name: `${group} topics` })).getByRole('link', { name: topic }));
+}
+// the heading text, without a decorative icon (hidden from screen readers)
+const pageTitle = async () => { const h = (await screen.findByRole('heading', { level: 1 })).cloneNode(true); h.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove()); return h.textContent; };
 
 describe('sign in', () => {
   it('shows a readable error for a wrong password', async () => {
@@ -41,32 +50,44 @@ describe('sign in', () => {
 });
 
 describe.each([
-  ['Admin', ADMIN_NAV, 'Dashboard'],
-  ['Employee: Rahul', EMPLOYEE_NAV, 'My work'],
-])('%s: every menu page has the same layout', (who, nav, home) => {
-  it('home page, then each menu item: menu label = top bar title = page heading', async () => {
+  ['Admin', { isAdmin: true, isFullAdmin: true }],
+  ['Employee: Rahul', { isAdmin: false, isFullAdmin: false }],
+])('%s: Home has a card for each part, and every page has the same layout', (who, roles) => {
+  it('signing in opens Home; each card: card label = top bar title = page heading; Home brings you back', async () => {
     const user = await loginAs(who);
     await screen.findByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ });
-    expect(topTitle()).toBe(home);
-
-    const sidebar = document.querySelector('.sidebar');
-    for (const item of nav.flatMap((g) => g.items).filter((i) => i.to !== '/')) {
-      await user.click(within(sidebar).getByRole('link', { name: item.label }));
-      await waitFor(() => expect(window.location.pathname).toBe(item.to));
-      if (item.to === '/my-dashboard') {
-        expect(await pageTitle()).toMatch(/Good (morning|afternoon|evening), \w+/);
-      } else {
-        expect(await pageTitle()).toBe(item.label);
+    expect(window.location.pathname).toBe('/');
+    expect(document.querySelector('.sidebar')).toBeNull();   // no side menu
+    const GREETING = ['/dashboard', '/my-work', '/my-dashboard'];
+    const groups = appsFor(roles);
+    // Home shows only the group cards
+    expect(screen.queryAllByRole('link').filter((l) => l.closest('.home-groups')).map((l) => l.getAttribute('aria-label'))).toEqual(groups.map((g) => g.title));
+    expect(screen.getByRole('link', { name: 'WorkDesk' })).toHaveAttribute('href', '/tasks');   // WorkDesk opens Tasks
+    for (const g of groups) {
+      await openFromHome(user, g.title);
+      await waitFor(() => expect(window.location.pathname).toBe(g.start || g.apps[0].to));   // WorkDesk opens Tasks; others their first topic
+      const bar = await screen.findByRole('navigation', { name: `${g.title} topics` });
+      expect(topicsIn(bar)).toEqual(g.apps.map((a) => a.label));
+      for (const app of g.apps) {
+        // switching topics changes the page in place, no reload
+        await user.click(within(screen.getByRole('navigation', { name: `${g.title} topics` })).getByRole('link', { name: app.label }));
+        await waitFor(() => expect(window.location.pathname).toBe(app.to));
+        if (GREETING.includes(app.to)) expect(await pageTitle()).toMatch(/Good (morning|afternoon|evening), \w+/);
+        else expect(await pageTitle()).toBe(app.label);
+        expect(topTitle()).toBe(app.label);
+        expect(within(screen.getByRole('navigation', { name: `${g.title} topics` })).getByRole('link', { name: app.label })).toHaveAttribute('aria-current', 'page');
+        // every page: one heading row, and the main action (if any) sits in it
+        expect(document.querySelectorAll('.page > .page-head')).toHaveLength(1);
       }
-      expect(topTitle()).toBe(item.label);
-      // every page: one heading row, and the main action (if any) sits in it
-      expect(document.querySelectorAll('.page > .page-head')).toHaveLength(1);
+      // the big Back arrow in the topic bar goes back to the Home cards
+      await user.click(screen.getByRole('link', { name: 'Back to Home' }));
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
     }
     // account page too
-    await user.click(within(sidebar).getByRole('link', { name: /Rahul|System Admin/ }));
+    await user.click(screen.getByRole('link', { name: 'My account' }));
     expect(await pageTitle()).toBe('My account');
     expect(topTitle()).toBe('My account');
-  });
+   }, 30000);   // visits every page
 });
 
 describe('today view carries over unfinished work', () => {
@@ -79,7 +100,7 @@ describe('today view carries over unfinished work', () => {
     expect(notStarted.status).toBe('TODO');
     expect(started.status).toBe('IN_PROGRESS');
 
-    start('/');
+    start('/my-work');
     const todo = (await screen.findByRole('heading', { level: 4, name: /^To do/ })).closest('section');
     const progress = screen.getByRole('heading', { level: 4, name: /^In progress/ }).closest('section');
     expect(await within(todo).findByText('Carry over not started')).toBeInTheDocument();
@@ -99,7 +120,7 @@ describe('today view carries over unfinished work', () => {
     await taskService.create({ title: 'Week due today started', dueAt: local(later), status: 'IN_PROGRESS' });
     await taskService.create({ title: 'Week old unfinished', dueAt: local(old) });
 
-    start('/');
+    start('/my-work');
     await user.click(await screen.findByRole('tab', { name: 'Week' }));
     const today = await waitFor(() => {
       const col = document.querySelector('.week-day.is-today');
@@ -122,7 +143,7 @@ describe('today view carries over unfinished work', () => {
     await recurringService.create({ title: 'Far weekly check', assigneeId: 3, frequency: 'WEEKLY', dayOfWeek: 'TUESDAY', dueTime: '17:00' });
     tokenStore.set('mock-3');   // Rahul
 
-    start('/');
+    start('/my-work');
     await user.click(await screen.findByRole('tab', { name: 'Week' }));
     for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole('button', { name: 'Next' }));
     const grid = await waitFor(() => { const g = document.querySelector('.week-grid'); expect(g).not.toBeNull(); return g; });
@@ -143,7 +164,7 @@ describe('today view carries over unfinished work', () => {
     for (let i = 1; i <= 6; i += 1) await taskService.create({ title: `Today job ${i}`, assigneeId: 3, dueAt: day(0, 23) });
     tokenStore.set('mock-3');   // Rahul
 
-    start('/');
+    start('/my-work');
     const todo = await waitFor(() => { const c = document.querySelector('.dc-todo'); expect(c).not.toBeNull(); return c; });
     await within(todo).findByText('Today job 1');
     expect(within(todo).getAllByRole('button').filter((b) => b.classList.contains('day-card')).length).toBeLessThanOrEqual(5);
@@ -164,7 +185,7 @@ describe('today view carries over unfinished work', () => {
       await taskService.create({ title: `Started job ${i}`, status: 'IN_PROGRESS' });
       await taskService.create({ title: `Finished job ${i}`, status: 'COMPLETED' });
     }
-    start('/');
+    start('/my-work');
     for (const [col, name, word] of [['.dc-progress', 'In progress pages', 'Started job'], ['.dc-done', 'Done pages', 'Finished job']]) {
       const c = await waitFor(() => { const el = document.querySelector(col); expect(within(el).getAllByText(new RegExp(word)).length).toBeGreaterThan(0); return el; });
       const cards = () => [...c.querySelectorAll('.day-card')];
@@ -180,7 +201,7 @@ describe('today view carries over unfinished work', () => {
   it('"Add my work" can also show the work every day in To do until its date', async () => {
     const user = userEvent.setup();
     tokenStore.set('mock-3');   // Rahul
-    start('/');
+    start('/my-work');
     await user.click(await screen.findByRole('button', { name: 'Add my work' }));
     await user.type(screen.getByLabelText('What is the work?'), 'Prepare Hinjewadi quotation');
     const later = new Date(); later.setDate(later.getDate() + 2);
@@ -205,11 +226,12 @@ describe('today view carries over unfinished work', () => {
     const k = await ticketService.raise(mine.id, 3, 'Please send me the two missing bills');
     tokenStore.set('mock-3');   // Rahul
 
-    start('/');
+    start('/my-work');
     const day = await waitFor(() => { const d = document.querySelector('.day-cols'); expect(d).not.toBeNull(); return d; });
     await user.click((await within(day).findByText('Ticket: Check GST on site bills')).closest('button'));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Tickets' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Tasks' })).toHaveAttribute('href', '/tasks');
     const card = await waitFor(() => { const c = document.querySelector('.ticket-focus'); expect(c).not.toBeNull(); return c; });
     expect(card).toHaveTextContent('Please send me the two missing bills');
     expect(within(card).getByLabelText('Reply')).toBeInTheDocument();   // "Work on this ticket" is already open
@@ -225,7 +247,7 @@ describe('today view carries over unfinished work', () => {
     const started = await taskService.changeStatus(t.id, 'IN_PROGRESS');
     expect(started.startedAt).toBeTruthy();
 
-    start('/');
+    start('/my-work');
     const progressCol = (await screen.findByRole('heading', { level: 4, name: /^In progress/ })).closest('section');
     const card = (await within(progressCol).findByText('Upcoming started early')).closest('button');
     expect(within(card).getByText(/^Started /)).toBeInTheDocument();
@@ -253,7 +275,7 @@ describe('today view carries over unfinished work', () => {
     const done = await taskService.changeStatus(late.id, 'COMPLETED');
     expect(done.status).toBe('COMPLETED');
 
-    start('/');
+    start('/my-work');
     const doneCol = (await screen.findByRole('heading', { level: 4, name: /^Done/ })).closest('section');
     const card = (await within(doneCol).findByText('Late work finished today')).closest('button');
     expect(within(card).getByText(/^Done /)).toBeInTheDocument();
@@ -270,7 +292,7 @@ describe('leave on My work', () => {
     tokenStore.set('mock-3');   // Rahul
     await taskService.create({ title: 'Fell on my leave', dueAt: `${day(-1)}T11:00` });
 
-    start('/');
+    start('/my-work');
     const panel = (await screen.findByRole('heading', { name: 'My leave' })).closest('section');
     const item = (await within(panel).findByText('Fell on my leave')).closest('li');
     await user.click(within(item).getByRole('button', { name: 'Allow' }));
@@ -283,25 +305,34 @@ describe('leave on My work', () => {
 });
 
 describe('tasks page layout', () => {
-  it('everything shows as columns; one group picked (e.g. Overdue from the dashboard) shows as rows', async () => {
-    tokenStore.set('mock-1');
-    const first = start('/tasks?scope=all');
-    await waitFor(() => expect(document.querySelector('.lanes')).not.toBeNull());
-    expect(document.querySelector('.lanes.lanes-columns')).not.toBeNull();
-    first.unmount();
-
-    tokenStore.set('mock-1');
-    start('/tasks?scope=all&overdue=1');
-    await waitFor(() => expect(document.querySelector('.lanes, .empty')).not.toBeNull());
-    expect(document.querySelector('.lanes-columns')).toBeNull();
-    expect(document.querySelector('.task-list-cards')).not.toBeNull();
+  it('all tasks show as one list, one row each: task name, status, due date and Mark done', async () => {
+    const user = userEvent.setup();
+    tokenStore.set('mock-2');   // Priya
+    start('/tasks');
+    const table = await screen.findByRole('table', { name: 'All tasks' });
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Task name', 'Status', 'Due date', 'Mark done']);
+    expect(document.querySelector('.lanes')).toBeNull();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.length).toBeGreaterThan(0);
+    // the name stays on one line (the rest hidden) and its full text is in the tooltip
+    const name = rows[0].querySelector('.tt-name-text');
+    expect(name.closest('button')).toHaveAttribute('title', name.textContent);
+    // Mark done right from the list
+    const row = rows.find((r) => within(r).queryByRole('button', { name: /^Mark done/ }));
+    expect(row).toBeDefined();
+    const title = row.querySelector('.tt-name-text').textContent;
+    await user.click(within(row).getByRole('button', { name: /^Mark done/ }));
+    await waitFor(async () => {
+      const t = (await taskService.list({})).find((x) => x.title === title);
+      expect(['COMPLETED', 'SUBMITTED']).toContain(t.status);
+    });
   });
 });
 
 describe('admin dashboard stat cards', () => {
   it('links all four cards to the matching task filters', async () => {
     tokenStore.set('mock-1');
-    start('/');
+    start('/dashboard');
     await screen.findByRole('heading', { level: 1, name: /Good morning|Good afternoon|Good evening/ });
 
     expect(screen.getByRole('link', { name: /Overdue/ })).toHaveAttribute('href', '/tasks?scope=all&status=open&overdue=1');
@@ -320,10 +351,27 @@ describe('admin dashboard stat cards', () => {
       name: /Good (morning|afternoon|evening), \w+/,
     })).toBeInTheDocument();
     expect(screen.queryByText('Everyone’s work today')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Monthly performance' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Day' })).toBeInTheDocument();
+    // the ID card and my points by month
+    const card = screen.getByRole('article', { name: 'ID card of System Admin' });
+    expect(within(card).getByRole('img', { name: 'Decent Decor Pvt. Ltd.' })).toHaveAttribute('src', '/decent-decor-login.png');
+    expect(within(card).getByText('Employee ID').nextSibling).toHaveTextContent('ADM-001');
+    expect(within(card).getByText('Department').nextSibling).toHaveTextContent('Management');
+    expect(within(card).getByText('Blood Group')).toBeInTheDocument();
+    expect(within(card).getByText('Joining Date')).toBeInTheDocument();
+    expect(within(card).queryByRole('img', { name: /Barcode/ })).not.toBeInTheDocument();
+    expect(within(card).getByText('Together We Grow…')).toBeInTheDocument();
+    const points = screen.getByRole('region', { name: 'My points' });
+    expect(await within(points).findByText('/ 100 points')).toBeInTheDocument();
+    expect(within(points).getByRole('progressbar', { name: 'Monthly completion' })).toBeInTheDocument();
+    expect(within(points).getAllByRole('listitem')).toHaveLength(6);
+    expect(screen.getByRole('button', { name: '⬇ Download ID card (PDF)' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Monthly performance' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Day' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add my work' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign a task' })).not.toBeInTheDocument();
+    expect(within(document.querySelector('.app-content')).queryByText(/leave/i)).not.toBeInTheDocument();
 
-    await user.click(within(document.querySelector('.sidebar')).getByRole('link', { name: 'Dashboard' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'WorkDesk topics' })).getByRole('link', { name: 'Dashboard' }));
     expect(await screen.findByRole('heading', { level: 1, name: /Good morning|Good afternoon|Good evening/ })).toBeInTheDocument();
     expect(await screen.findByText('Everyone’s work today')).toBeInTheDocument();
   });
@@ -341,6 +389,14 @@ describe('permissions in the screens', () => {
     const user = userEvent.setup();
     start('/');
 
+    // Home: the cards a department admin may open
+    await screen.findByRole('heading', { level: 1, name: /Good/ });
+    for (const name of ['WorkDesk', 'Time off', 'Company', 'Manage']) expect(screen.getByRole('link', { name })).toBeInTheDocument();
+    await openFromHome(user, 'Manage');
+    const manage = await screen.findByRole('navigation', { name: 'Manage topics' });
+    expect(topicsIn(manage)).toEqual(['Employees', 'Settings']);   // Policies: main admins only
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await openFromHome(user, 'WorkDesk', 'Dashboard');
     await screen.findByRole('heading', { level: 1, name: /Good/ });
     const departmentFilter = await screen.findByRole('combobox', { name: 'Department' });
     expect(departmentFilter).toHaveValue('');
@@ -349,12 +405,6 @@ describe('permissions in the screens', () => {
     expect(within(departmentFilter).getByRole('option', { name: 'Projects' })).toBeInTheDocument();
     expect(within(departmentFilter).queryByRole('option', { name: 'Purchase' })).not.toBeInTheDocument();
     expect(within(departmentFilter).queryByRole('option', { name: 'Management' })).not.toBeInTheDocument();
-    const sidebar = document.querySelector('.sidebar');
-    expect(within(sidebar).getByRole('link', { name: 'Employees' })).toBeInTheDocument();
-    // department admins also get FMS, repeating tasks and holidays (holidays view only)
-    expect(within(sidebar).getByRole('link', { name: 'Workflows (FMS)' })).toBeInTheDocument();
-    expect(within(sidebar).getByRole('link', { name: 'Repeating tasks' })).toBeInTheDocument();
-    expect(within(sidebar).getByRole('link', { name: 'Holidays' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Assign a task' }));
     const dashboardTaskDialog = await screen.findByRole('dialog', { name: 'Assign a task' });
     const dashboardAssigneeGroup = within(dashboardTaskDialog).getByRole('group', { name: 'Assign to' });
@@ -362,14 +412,16 @@ describe('permissions in the screens', () => {
     expect(within(dashboardAssigneeGroup).queryByRole('checkbox', { name: /Rahul Patil/ })).not.toBeInTheDocument();
     await user.click(within(dashboardTaskDialog).getByRole('button', { name: 'Cancel' }));
 
-    await user.click(within(sidebar).getByRole('link', { name: 'Employees' }));
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await openFromHome(user, 'Manage', 'Employees');
     await screen.findByRole('heading', { level: 1, name: 'Employees' });
     expect(screen.queryByRole('button', { name: 'Add employee' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Priya Sharma' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sneha Kulkarni' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Rahul Patil' })).not.toBeInTheDocument();
 
-    await user.click(within(sidebar).getByRole('link', { name: 'Tasks' }));
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await openFromHome(user, 'WorkDesk', 'Tasks');
     await screen.findByRole('heading', { level: 1, name: 'Tasks' });
     await user.click(screen.getByRole('button', { name: 'Assign a task' }));
     const dialog = await screen.findByRole('dialog', { name: 'Assign a task' });
@@ -388,22 +440,25 @@ describe('permissions in the screens', () => {
     // Tasks opens on "Assigned to me"; the new task belongs to someone else, so it shows under Everyone
     expect(screen.getByRole('tab', { name: 'Assigned to me' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('tab', { name: 'Everyone' }));
-    // each lane shows 5 cards a page; on busy days the new task can be on a later page of "Due today"
-    const dueToday = (await screen.findByText('Due today', { selector: '.lane-title', exact: false })).closest('section');
-    while (!within(dueToday).queryByText('Scoped department task')) {
-      const next = within(dueToday).queryByRole('button', { name: 'Next page' });
+    // 25 rows a page; on busy days the new task can be on a later page
+    const list = (await screen.findByRole('table', { name: 'All tasks' })).closest('section');
+    while (!within(list).queryByText('Scoped department task')) {
+      const next = within(list).queryByRole('button', { name: 'Next page' });
       if (!next || next.disabled) break;
       await user.click(next);
     }
-    expect(within(dueToday).getByText('Scoped department task')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add my work' })).not.toBeInTheDocument();
+    expect(within(list).getByText('Scoped department task')).toBeInTheDocument();
+    // the Tasks page has Add my work, Tickets and Repeating tasks on the right
+    expect(screen.getByRole('button', { name: 'Add my work' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '🎫 Tickets' })).toHaveAttribute('href', '/tickets');
+    expect(screen.getByRole('link', { name: '🔁 Repeating tasks' })).toHaveAttribute('href', '/recurring');
   });
 
   it('instruments tab: materials list with quantity; the quantity opens each unit with all its fields', async () => {
     const user = userEvent.setup();
     tokenStore.set('mock-3');   // Rahul, an employee: the tab is open to everyone
     start('/');
-    await user.click(await screen.findByRole('link', { name: 'Instruments' }));
+    await openFromHome(user, 'Company', 'Instruments');
     await screen.findByRole('heading', { level: 1, name: 'Instruments' });
     const rowOf = async (name) => (await screen.findByText(name, { selector: 'td strong' })).closest('tr');
     const unitRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
@@ -647,16 +702,12 @@ describe('permissions in the screens', () => {
     expect(within(units[1]).getByText('Sneha Kulkarni')).toBeInTheDocument();   // who has it did not change
   });
 
-  it('the Tasks page shows at most 5 cards in each lane', async () => {
+  it('the Tasks page shows 25 rows a page', async () => {
     tokenStore.set('mock-1');   // admin: sees everyone's tasks
     start('/tasks?scope=all');
-    await screen.findByRole('heading', { level: 1, name: 'Tasks' });
-    await waitFor(() => expect(document.querySelectorAll('.lane').length).toBeGreaterThan(0));
-    document.querySelectorAll('.lane').forEach((lane) => {
-      const total = Number(lane.querySelector('.count').textContent);
-      expect(lane.querySelectorAll('.task-list > li').length).toBe(Math.min(5, total));
-      expect(!!lane.querySelector('.pager-compact')).toBe(total > 5);
-    });
+    const table = await screen.findByRole('table', { name: 'All tasks' });
+    const total = groupFmsTasks(await taskService.list({ scope: 'all' })).length;
+    expect(within(table).getAllByRole('row').length - 1).toBe(Math.min(25, total));
   });
 
   it('admins can search employees on the Employees page and the dashboard', async () => {
@@ -678,7 +729,8 @@ describe('permissions in the screens', () => {
     expect(screen.getByText(/No employee matches/)).toBeInTheDocument();
 
     // the dashboard team list has the same search
-    await user.click(screen.getByRole('link', { name: 'Dashboard' }));
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await openFromHome(user, 'WorkDesk', 'Dashboard');
     const teamSearch = await screen.findByRole('searchbox', { name: 'Search employee' });
     await user.type(teamSearch, 'sneha');
     const team = teamSearch.closest('section');
@@ -734,7 +786,7 @@ describe('permissions in the screens', () => {
     tokenStore.set(login.token);
     expect((await employeeService.directory()).filter((person) => person.email !== 'existing.admin@company.com' && person.fullName !== 'Existing Admin').map((person) => person.department)).toEqual(['Tech']);
     expect((await employeeService.list()).map((person) => person.department)).toEqual(['Tech']);
-    start('/');
+    start('/dashboard');
     await screen.findByRole('heading', { level: 1, name: /Good/ });
     const departmentFilter = await screen.findByRole('combobox', { name: 'Department' });
     expect(departmentFilter).toHaveValue('Tech');
@@ -829,7 +881,7 @@ describe('workflows (FMS) pages', () => {
   it('employee can open a scheduled daily FMS from the week calendar', async () => {
     const user = userEvent.setup();
     tokenStore.set('mock-4'); // Sneha is assigned to step 1 of the demo daily FMS
-    start('/');
+    start('/my-work');
     await screen.findByRole('heading', { name: /Good morning|Good afternoon|Good evening/ });
     await user.click(screen.getByRole('tab', { name: 'Week' }));
     await user.click(await screen.findByRole('button', { name: 'Next' }));
@@ -940,8 +992,9 @@ describe('assign a task form', () => {
     const amit = await within(assign).findByRole('checkbox', { name: /Amit Deshmukh/ });
     await user.click(amit);
     await user.click(within(dialog).getByRole('button', { name: 'Assign task' }));
-    const taskItem = (await screen.findByText('Send cement rate list')).closest('li');
-    expect(within(taskItem).getByText('Reviewed by: Rahul Patil')).toBeInTheDocument();
+    expect((await screen.findByText('Send cement rate list')).closest('[role="row"]')).not.toBeNull();
+    const made = (await taskService.list({ scope: 'created' })).find((t) => t.title === 'Send cement rate list');
+    expect(made.reviewer.fullName).toBe('Rahul Patil');
   });
   it('lets the assigner choose no review for a task assigned to someone else', async () => {
     const user = userEvent.setup();
@@ -1008,10 +1061,9 @@ describe('assign a task form', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Assign task' }));
 
     await waitFor(() => expect(screen.getAllByText('Prepare shared site checklist')).toHaveLength(2));
-    const taskItems = screen.getAllByText('Prepare shared site checklist').map((title) => title.closest('li'));
-    taskItems.forEach((taskItem) => {
-      expect(within(taskItem).getByText('Reviewed by: Rahul Patil')).toBeInTheDocument();
-    });
+    const copies = (await taskService.list({ scope: 'created' })).filter((t) => t.title === 'Prepare shared site checklist');
+    expect(copies).toHaveLength(2);
+    copies.forEach((t) => expect(t.reviewer.fullName).toBe('Rahul Patil'));
   });
 
   it('creates a weekly repeating task and reviewer for each selected person', async () => {

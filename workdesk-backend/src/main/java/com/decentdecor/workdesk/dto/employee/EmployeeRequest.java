@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * Add or edit an employee (admin).
- * password: only when adding (the first password). role: ADMIN or EMPLOYEE.
+ * password: only when adding (the first password). role: ADMIN or EMPLOYEE. bloodGroup: A+, A-, B+, B-, AB+, AB-, O+,
+ * O- or empty.
  */
 public record EmployeeRequest(
         @Size(max = 40, message = "employeeCode: must be 40 characters or fewer") String employeeCode,
@@ -19,6 +20,7 @@ public record EmployeeRequest(
         @Size(max = 80, message = "department: must be 80 characters or fewer") String department,
         @Size(max = 80, message = "designation: must be 80 characters or fewer") String designation,
         @Size(max = 30, message = "phone: must be 30 characters or fewer") String phone,
+        String bloodGroup,
         boolean departmentAdmin,
         List<String> accessibleDepartments) {
 }

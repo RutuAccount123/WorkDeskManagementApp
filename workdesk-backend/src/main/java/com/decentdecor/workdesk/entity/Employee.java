@@ -77,6 +77,10 @@ public class Employee {
     @Column(name = "joining_date")
     private java.time.LocalDate joiningDate;
 
+    /** e.g. "B+" (shown on the ID card). */
+    @Column(name = "blood_group", length = 5)
+    private String bloodGroup;
+
 
     public boolean isAdmin() {
         return role == Role.ADMIN;
@@ -217,4 +221,6 @@ public class Employee {
 
     public java.time.LocalDate getJoiningDate() { return joiningDate; }
     public void setJoiningDate(java.time.LocalDate joiningDate) { this.joiningDate = joiningDate; }
+    public String getBloodGroup() { return bloodGroup; }
+    public void setBloodGroup(String bloodGroup) { this.bloodGroup = bloodGroup; }
 }

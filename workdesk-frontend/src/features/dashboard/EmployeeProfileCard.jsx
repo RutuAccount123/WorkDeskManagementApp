@@ -4,6 +4,7 @@ import { personColor } from '@/utils/colors.js';
 import { encodeImage } from '@/utils/image.js';
 import { fmtDate } from '@/utils/format.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
+import { scoreTone } from '@/features/calendar/WorkCalendar.jsx';
 
 export default function EmployeeProfileCard({ user, employeeId, today, todayError, refreshKey }) {
   const { isFullAdmin } = useAuth();
@@ -124,6 +125,14 @@ export default function EmployeeProfileCard({ user, employeeId, today, todayErro
         </dl>
 
         <div className="employee-profile-progress">
+          <div className={`employee-points score-${scoreTone(performance?.score)}`} role="group" aria-label="Points this month">
+            <span className="employee-points-num">{performance ? (performance.score ?? '—') : '…'}</span>
+            <span className="employee-points-out">/ 100 points</span>
+            {performance?.rating && <span className="employee-points-rating">{performance.rating}</span>}
+            <span className="muted small employee-points-note">
+              {performance?.onTimeRate != null ? `${performance.onTimeRate}% done on time · ` : ''}Points = 60% work done + 40% done on time
+            </span>
+          </div>
           <div className="employee-progress-heading">
             <strong>This month</strong>
             <span>{performance ? `${completion.toFixed(completion % 1 ? 1 : 0)}% · ${performance.completed} of ${performance.total} tasks done`

@@ -96,7 +96,29 @@ public class LeaveRequestService {
         boolean mine = approver != null && approver.getId().equals(me.getId());
         boolean reviewer = mine || requests.existsByReportingId(me.getId());
         long waiting = (mine ? requests.countWaitingForApprover() : 0) + requests.countWaitingForReporting(me.getId());
-        return new LeaveSettingsResponse(approver == null ? null : mapper.toRef(approver), mine, reviewer, me.isFullAdmin(), waiting);
+        PaidLeave p = policy();
+        return new LeaveSettingsResponse(approver == null ? null : mapper.toRef(approver), mine, reviewer, me.isFullAdmin(), waiting,
+                p.afterMonths(), p.perMonth());
+    }
+
+    /** Main admins set the leave policy for everyone (Settings). It applies at once to every balance. */
+    @Transactional
+    public LeaveSettingsResponse changePolicy(CurrentUser user, Integer paidAfterMonths, Integer paidPerMonth) {
+        people.requireAdmin(user);
+        if (paidAfterMonths == null || paidAfterMonths < 0 || paidAfterMonths > 24) {
+            throw new BadRequestException("Paid leave can start 0 to 24 months after joining");
+        }
+        if (paidPerMonth == null || paidPerMonth < 1 || paidPerMonth > 5) throw new BadRequestException("Choose 1 to 5 paid leaves a month");
+        LeaveSetting s = row();
+        s.setPaidAfterMonths(paidAfterMonths.shortValue());
+        s.setPaidPerMonth(paidPerMonth.shortValue());
+        settings.save(s);
+        return settings(user);
+    }
+
+    /** The leave policy in force (main admins set it in Settings). */
+    private PaidLeave policy() {
+        return settings.findById(LeaveSetting.ID).map(r -> new PaidLeave(r.getPaidAfterMonths(), r.getPaidPerMonth())).orElse(PaidLeave.DEFAULT);
     }
 
     /**
@@ -228,11 +250,11 @@ public class LeaveRequestService {
             throw new BadRequestException("Your joining date is not saved yet, so paid leave cannot be counted. Ask an admin to add it in Leave → Leave dashboard");
         }
         LocalDate today = time.today();
-        LocalDate from = PaidLeave.from(joining);
+        LocalDate from = policy().from(joining);
         if (today.isBefore(from)) {
-            throw new BadRequestException("Paid leave starts 6 months after joining: from " + DAY.format(from) + ". Choose unpaid leave or a weekly off");
+            throw new BadRequestException("Paid leave starts " + policy().afterMonths() + " months after joining: from " + DAY.format(from) + ". Choose unpaid leave or a weekly off");
         }
-        double balance = PaidLeave.earned(joining, today) - paidUsed(live);
+        double balance = policy().earned(joining, today) - paidUsed(live);
         if (days > balance) {
             throw new BadRequestException("You have " + plural(Math.max(balance, 0)) + " of paid leave now, and this needs " + plural(days)
                     + ". Next month's paid leave cannot be taken early. Ask for fewer days, or choose unpaid leave");
@@ -327,16 +349,16 @@ public class LeaveRequestService {
         for (int m = 1; m <= 12; m++) {
             LocalDate first = LocalDate.of(y, m, 1);
             LocalDate last = first.withDayOfMonth(first.lengthOfMonth());
-            earned[m] = PaidLeave.earned(joining, last) - PaidLeave.earned(joining, first.minusDays(1));
+            earned[m] = policy().earned(joining, last) - policy().earned(joining, first.minusDays(1));
             LocalDate end = last;
-            double balanceEnd = PaidLeave.earned(joining, end) - paidDays.entrySet().stream()
+            double balanceEnd = policy().earned(joining, end) - paidDays.entrySet().stream()
                     .filter(d -> !d.getKey().isAfter(end)).mapToDouble(Map.Entry::getValue).sum();
             boolean before = joining != null && last.isBefore(joining);
             months.add(new LeaveYearResponse.Month(m, before, first.isAfter(today), hol[m], earned[m], paid[m], unpaid[m], offs[m], balanceEnd));
             sumEarned += earned[m]; sumPaid += paid[m]; sumUnpaid += unpaid[m]; sumOffs += offs[m];
         }
-        double balanceNow = PaidLeave.earned(joining, today) - paidDays.values().stream().mapToDouble(Double::doubleValue).sum();   // approved paid days, past and coming
-        return new LeaveYearResponse(mapper.toRef(e), y, joining, PaidLeave.from(joining), yearHolidays.size(), sumEarned,
+        double balanceNow = policy().earned(joining, today) - paidDays.values().stream().mapToDouble(Double::doubleValue).sum();   // approved paid days, past and coming
+        return new LeaveYearResponse(mapper.toRef(e), y, joining, policy().from(joining), yearHolidays.size(), sumEarned,
                 sumPaid, sumUnpaid, sumOffs, sumPaid + sumUnpaid + sumOffs, balanceNow, months);
     }
 
@@ -344,7 +366,7 @@ public class LeaveRequestService {
         LocalDate today = time.today();
         LocalDate joining = e.getJoiningDate();
         List<LeaveRequest> live = all.stream().filter(x -> LeaveRequest.PENDING.equals(x.getStatus()) || LeaveRequest.APPROVED.equals(x.getStatus())).toList();
-        int earned = PaidLeave.earned(joining, today);
+        int earned = policy().earned(joining, today);
         double used = paidUsed(live);
         double approvedDays = 0, unpaid = 0;
         int weeklyOffs = 0, waiting = 0;
@@ -357,8 +379,8 @@ public class LeaveRequestService {
                 default -> unpaid += x.amount();
             }
         }
-        return new LeaveBalanceResponse(mapper.toRef(e), joining, PaidLeave.from(joining), earned, used, earned - used,
-                PaidLeave.next(joining, today), approvedDays, unpaid, weeklyOffs, waiting);
+        return new LeaveBalanceResponse(mapper.toRef(e), joining, policy().from(joining), earned, used, earned - used,
+                policy().next(joining, today), approvedDays, unpaid, weeklyOffs, waiting);
     }
 
     private static String typeName(String type) {

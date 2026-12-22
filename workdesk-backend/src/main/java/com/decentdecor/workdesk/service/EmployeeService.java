@@ -175,5 +175,17 @@ public class EmployeeService {
         e.setAccessibleDepartments(accessibleDepartments);
         e.setDesignation(Texts.trimToNull(req.designation()));
         e.setPhone(Texts.trimToNull(req.phone()));
+        e.setBloodGroup(bloodGroup(req.bloodGroup()));
+    }
+
+    private static final java.util.Set<String> BLOOD_GROUPS = java.util.Set.of("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-");
+
+    /** "b +" -> "B+"; empty -> null; anything else is refused. */
+    private static String bloodGroup(String value) {
+        String v = Texts.trimToNull(value);
+        if (v == null) return null;
+        v = v.replace(" ", "").toUpperCase();
+        if (!BLOOD_GROUPS.contains(v)) throw new BadRequestException("bloodGroup: choose A+, A-, B+, B-, AB+, AB-, O+ or O-");
+        return v;
     }
 }
