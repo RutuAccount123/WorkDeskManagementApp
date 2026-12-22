@@ -48,10 +48,13 @@ export default function AppLayout() {
     <div className="app-shell">
       <div className="app-main">
         <Topbar unread={unread} onOpenNotifications={() => setShowNotes(true)} bulletinNew={bulletinNew} />
-        <SectionNav />
-        <main className="app-content">
-          <Outlet />
-        </main>
+        {/* inside a group: its topics on the left (laptop) or in a bar on top (phone), then the page */}
+        <div className="app-body">
+          <SectionNav />
+          <main className="app-content">
+            <Outlet />
+          </main>
+        </div>
       </div>
       {showNotes && <NotificationPanel onClose={() => setShowNotes(false)} onChange={setUnread} />}
       <EventReminderPopup />

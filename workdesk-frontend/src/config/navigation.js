@@ -8,8 +8,10 @@ export const APP_GROUPS = [
     apps: [
       { to: '/dashboard', label: 'Dashboard', desc: 'Everyone’s work today, overdue and waiting for review', icon: 'dashboard', tone: 'blue', for: 'admin' },
       { to: '/my-work', label: 'My work', desc: 'Your work day by day, reminders and your calendar', icon: 'calendar', tone: 'green', for: 'employee' },
-      { to: '/my-dashboard', label: 'My Profile', desc: 'Your ID card and your points, month by month', icon: 'user', tone: 'green', for: 'admin' },
-      { to: '/tasks', label: 'Tasks', employeeLabel: 'My tasks', desc: 'All tasks in one list, tickets and repeating work', icon: 'tasks', tone: 'blue', for: 'all' },
+      { to: '/my-dashboard', label: 'My Profile', desc: 'Your ID card and your points, month by month', icon: 'user', tone: 'green', for: 'all' },
+      { to: '/tasks', label: 'Tasks', employeeLabel: 'My tasks', desc: 'All tasks in one list, tickets and repeating work', icon: 'tasks', tone: 'blue', for: 'all',
+        // on a laptop these show under Tasks in the left menu; on a phone they are buttons on the Tasks page
+        subs: [{ to: '/tickets', label: 'Tickets', icon: 'ticket' }, { to: '/recurring', label: 'Repeating tasks', icon: 'repeat' }] },
       { to: '/workflows', label: 'Workflows (FMS)', desc: 'Step-by-step work that moves from person to person', icon: 'flow', tone: 'green', for: 'all' },
       { to: '/reports', label: 'Reports', employeeLabel: 'My summary', desc: 'Work done, on time and points by month', icon: 'reports', tone: 'blue', for: 'all' },
     ],

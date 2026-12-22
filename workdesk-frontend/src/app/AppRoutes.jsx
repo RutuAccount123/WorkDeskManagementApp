@@ -42,7 +42,8 @@ export default function AppRoutes() {
         <Route index element={<HomePage />} />
         <Route path="my-work" element={<MyWorkPage />} />
         {isAdmin && <Route path="dashboard" element={<AdminDashboardPage />} />}
-        {isAdmin && <Route path="my-dashboard" element={<MyWorkPage personalDashboard />} />}
+        {/* everyone: My Profile (ID card, PDF, points by month) */}
+        <Route path="my-dashboard" element={<MyWorkPage personalDashboard />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:id" element={<TaskDetailPage />} />
         <Route path="tickets" element={<TicketsPage />} />

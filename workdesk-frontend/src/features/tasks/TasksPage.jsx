@@ -189,8 +189,9 @@ export default function Tasks() {
           <p className="muted">{tasks ? `${groupFmsTasks(tasks).length} shown` : ' '}</p>
         </div>
         <div className="row tasks-head-actions">
-          <Link to="/tickets" className="btn ghost">🎫 Tickets</Link>
-          <Link to="/recurring" className="btn ghost">🔁 Repeating tasks</Link>
+          {/* phones: Tickets and Repeating tasks are here; on a laptop they are in the left menu under Tasks */}
+          <Link to="/tickets" className="btn ghost phone-only">🎫 Tickets</Link>
+          <Link to="/recurring" className="btn ghost phone-only">🔁 Repeating tasks</Link>
           <button className="btn add-work-btn" onClick={() => setEditing({ own: true })}><span aria-hidden="true">＋</span> Add my work</button>
           {isAdmin && tasks?.length > 0 && (selectMode
             ? <button className="btn ghost" onClick={exitSelectMode}>Cancel selection</button>

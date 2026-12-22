@@ -23,7 +23,7 @@ async function loginAs(label) {
 }
 const topTitle = () => document.querySelector('.crumbs strong')?.textContent;
 /** The topic links in a group's topic bar (not its Back arrow). */
-const topicsIn = (bar) => within(bar).getAllByRole('link').filter((l) => l.getAttribute('aria-label') !== 'Back to Home').map((l) => l.textContent);
+const topicsIn = (bar) => within(bar).getAllByRole('link').filter((l) => l.getAttribute('aria-label') !== 'Back to Home' && !l.classList.contains('section-nav-sub')).map((l) => l.textContent);
 /** From Home: open a group card, then (optionally) a topic in that group's topic bar. */
 async function openFromHome(user, group, topic) {
   await user.click(await screen.findByRole('link', { name: group }));
@@ -68,6 +68,15 @@ describe.each([
       await waitFor(() => expect(window.location.pathname).toBe(g.start || g.apps[0].to));   // WorkDesk opens Tasks; others their first topic
       const bar = await screen.findByRole('navigation', { name: `${g.title} topics` });
       expect(topicsIn(bar)).toEqual(g.apps.map((a) => a.label));
+      if (g.key === 'work') {
+        // laptop: Tickets and Repeating tasks sit under Tasks in the left menu; opening one keeps Tasks marked as its parent
+        expect(within(bar).getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets');
+        await user.click(within(bar).getByRole('link', { name: 'Repeating tasks' }));
+        await waitFor(() => expect(window.location.pathname).toBe('/recurring'));
+        const after = screen.getByRole('navigation', { name: `${g.title} topics` });
+        expect(within(after).getByRole('link', { name: 'Repeating tasks' })).toHaveAttribute('aria-current', 'page');
+        expect(within(after).getByRole('link', { name: /^(My )?[Tt]asks$/ })).toHaveClass('parent-on');
+      }
       for (const app of g.apps) {
         // switching topics changes the page in place, no reload
         await user.click(within(screen.getByRole('navigation', { name: `${g.title} topics` })).getByRole('link', { name: app.label }));
