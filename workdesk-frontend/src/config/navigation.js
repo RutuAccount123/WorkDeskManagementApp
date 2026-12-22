@@ -7,7 +7,6 @@ export const APP_GROUPS = [
     key: 'work', title: 'WorkDesk', icon: 'tasks', tone: 'blue', color: '#0A74A3', color2: '#2E9440', desc: 'Tasks, your day, workflows and reports', start: '/tasks',
     apps: [
       { to: '/dashboard', label: 'Dashboard', desc: 'Everyone’s work today, overdue and waiting for review', icon: 'dashboard', tone: 'blue', for: 'admin' },
-      { to: '/my-work', label: 'My work', desc: 'Your work day by day, reminders and your calendar', icon: 'calendar', tone: 'green', for: 'employee' },
       { to: '/my-dashboard', label: 'My Profile', desc: 'Your ID card and your points, month by month', icon: 'user', tone: 'green', for: 'all' },
       { to: '/tasks', label: 'Tasks', employeeLabel: 'My tasks', desc: 'All tasks in one list, tickets and repeating work', icon: 'tasks', tone: 'blue', for: 'all',
         // on a laptop these show under Tasks in the left menu; on a phone they are buttons on the Tasks page

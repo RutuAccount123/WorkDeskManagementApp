@@ -26,6 +26,13 @@ const SCOPES = [
   { key: 'review', label: 'To review' },
 ];
 
+/** A copy of a repeating task for a later day, made ahead and not started yet (hidden in the Tasks list until its day). */
+export function isUpcomingRepeat(task, todayIso) {
+  if (!task.repeat || task.status !== 'TODO') return false;
+  const day = task.scheduledAt || task.dueAt;
+  return !!day && isoDay(new Date(day)) > todayIso;
+}
+
 /** Due-date choices on the Tasks page. */
 const DATE_VIEWS = [
   { key: '', label: 'Any date' },
@@ -108,8 +115,12 @@ export default function Tasks() {
       tomorrowStart.setDate(tomorrowStart.getDate() + 1);
       const weekStart = new Date(todayStart);
       weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+      const todayIso = isoDay(today);
       setTasks(results.filter((task) => {
         if (statusView.pending !== undefined && !!task.pending !== statusView.pending) return false;
+        // repeating tasks: only on their own day. Copies for the next days (made ahead, not started) stay hidden until
+        // their start day (or due day); earlier copies still open keep showing until they are done.
+        if (isUpcomingRepeat(task, todayIso)) return false;
         // date-wise: the task's due date is in the chosen days
         if (range && (!task.dueAt || isoDay(new Date(task.dueAt)) < range.from || isoDay(new Date(task.dueAt)) > range.to)) return false;
         if (dueToday && task.pending) return false;
