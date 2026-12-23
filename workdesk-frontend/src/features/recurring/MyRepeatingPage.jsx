@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import RepeatingTaskList from '@/features/my-work/RepeatingTaskList.jsx';
-import BackToTasks from '@/components/ui/BackToTasks.jsx';
 
 /**
  * Employees: the daily / weekly tasks they do or set up. They can't change them;
@@ -10,7 +9,6 @@ export default function MyRepeatingPage() {
   const [refresh, setRefresh] = useState(0);
   return (
     <div className="page">
-      <BackToTasks />
       <header className="page-head">
         <div>
           <h1>Repeating tasks</h1>

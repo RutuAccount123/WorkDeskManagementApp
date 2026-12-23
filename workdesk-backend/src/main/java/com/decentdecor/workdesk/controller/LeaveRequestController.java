@@ -5,7 +5,6 @@ import com.decentdecor.workdesk.dto.leave.LeaveApplyRequest;
 import com.decentdecor.workdesk.dto.leave.LeaveBalanceResponse;
 import com.decentdecor.workdesk.dto.leave.LeaveDecisionRequest;
 import com.decentdecor.workdesk.dto.leave.LeaveRequestResponse;
-import com.decentdecor.workdesk.dto.leave.LeavePolicyRequest;
 import com.decentdecor.workdesk.dto.leave.LeaveSettingsRequest;
 import com.decentdecor.workdesk.dto.leave.LeaveSettingsResponse;
 import com.decentdecor.workdesk.dto.leave.LeaveYearResponse;
@@ -43,12 +42,6 @@ public class LeaveRequestController {
     @PutMapping("/settings")
     public ResponseEntity<LeaveSettingsResponse> changeSettings(@AuthenticationPrincipal CurrentUser me, @RequestBody LeaveSettingsRequest request) {
         return ResponseEntity.ok(service.changeApprover(me, request.approverId()));
-    }
-
-    /** Main admins set the leave policy for everyone (Settings). */
-    @PutMapping("/policy")
-    public ResponseEntity<LeaveSettingsResponse> changePolicy(@AuthenticationPrincipal CurrentUser me, @RequestBody LeavePolicyRequest request) {
-        return ResponseEntity.ok(service.changePolicy(me, request.paidAfterMonths(), request.paidPerMonth()));
     }
 
     @GetMapping("/mine")

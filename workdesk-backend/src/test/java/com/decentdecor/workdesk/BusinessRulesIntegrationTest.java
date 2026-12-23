@@ -1892,29 +1892,4 @@ class BusinessRulesIntegrationTest {
         assertThat(again.get("joiningDate").asText()).isEqualTo("2025-01-01");
         assertThat(again.get("bloodGroup").asText()).isEqualTo("B+");
     }
-
-    @Test
-    void mainAdminsSetTheLeavePolicyForEveryone() throws Exception {
-        Person e = person("Policy Person");
-        java.time.LocalDate today = officeTime.today();
-        ok(admin, put("/api/leave-requests/joining-date/" + e.id()), map("joiningDate", today.minusMonths(3).toString()));
-        assertThat(ok(e.token(), get("/api/leave-requests/balance"), null).get("earned").asInt()).isZero();   // default: 6 months first
-        JsonNode s = ok(e.token(), get("/api/leave-requests/settings"), null);
-        assertThat(s.get("paidAfterMonths").asInt()).isEqualTo(6);
-        assertThat(s.get("paidPerMonth").asInt()).isEqualTo(1);
-
-        call(e.token(), put("/api/leave-requests/policy"), map("paidAfterMonths", 2, "paidPerMonth", 2)).andExpect(status().isForbidden());
-        call(admin, put("/api/leave-requests/policy"), map("paidAfterMonths", 30, "paidPerMonth", 1)).andExpect(status().isBadRequest());
-        call(admin, put("/api/leave-requests/policy"), map("paidAfterMonths", 2, "paidPerMonth", 0)).andExpect(status().isBadRequest());
-        try {
-            JsonNode changed = ok(admin, put("/api/leave-requests/policy"), map("paidAfterMonths", 2, "paidPerMonth", 2));
-            assertThat(changed.get("paidAfterMonths").asInt()).isEqualTo(2);
-            // joined 3 months ago: earns 2 at the 2-month date and 2 more today
-            JsonNode b = ok(e.token(), get("/api/leave-requests/balance"), null);
-            assertThat(b.get("earned").asInt()).isEqualTo(4);
-            assertThat(b.get("paidFrom").asText()).isEqualTo(today.minusMonths(1).toString());
-        } finally {
-            ok(admin, put("/api/leave-requests/policy"), map("paidAfterMonths", 6, "paidPerMonth", 1));
-        }
-    }
 }

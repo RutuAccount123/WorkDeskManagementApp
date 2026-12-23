@@ -1,47 +1,46 @@
 /* =====================================================================
-   DESIGN TOKENS — Decent Decor colours, used solid (no blends): parrot green #3AA84A in some places, blue #0A74A3 in
-   others, and pencil grey #3D4247 instead of black.
+   DESIGN TOKENS — soft blue-green to green: teal navigation, blue-green buttons, cool mint surfaces.
    ===================================================================== */
 :root {
   /* surfaces */
-  --bg: #F3F8F6;
+  --bg: #F2F7F7;
   --surface: #FFFFFF;
-  --surface-2: #F5FAF8;
-  --border: #DFEBE7;
-  --border-strong: #C6DBD5;
+  --surface-2: #F5FAF9;
+  --border: #E0EBEA;
+  --border-strong: #C8DAD8;
 
-  /* text (pencil grey, never black) */
-  --text: #33383D;
-  --text-2: #50565C;
-  --muted: #72787E;
+  /* text (deep navy, never pure black) */
+  --text: #1E3236;
+  --text-2: #42595C;
+  --muted: #6C8285;
 
-  /* side menu: the logo's green → teal → blue (see theme.css), dark pencil text readable on all of it */
-  --nav-bg: #3AA84A;
-  --nav-bg-2: #3AA84A;
-  --nav-text: #1F2326;
-  --nav-text-strong: #121517;
-  --nav-section: #1F3A26;
-  --nav-hover: rgba(255, 255, 255, 0.24);
-  --nav-active: rgba(255, 255, 255, 0.85);
+  /* sidebar (the dark part) */
+  --nav-bg: #17505C;
+  --nav-bg-2: #19614E;
+  --nav-text: #CBE2E2;
+  --nav-text-strong: #FFFFFF;
+  --nav-section: #94BDBA;
+  --nav-hover: rgba(255, 255, 255, 0.08);
+  --nav-active: rgba(255, 255, 255, 0.14);
 
   /* brand accent (the rich colour) */
-  --primary: #0A74A3;
-  --primary-hover: #085F86;
-  --primary-soft: #E4F2F9;
-  --primary-text: #08679A;
+  --primary: #23797F;
+  --primary-hover: #1C6267;
+  --primary-soft: #E4F3F1;
+  --primary-text: #1D6A6F;
   --on-primary: #FFFFFF;
 
-  /* accent colours; --button-bg is the solid blue of the main buttons (white text stays readable) */
-  --accent: #3AA84A;
-  --hero-bg: #0A74A3;
-  --button-bg: #0A74A3;
-  --nav-solid: #3AA84A;
+  /* accent colours; --button-bg is the blue-green → green gradient of the dashboard */
+  --accent: #5FD3A6;
+  --hero-bg: #2A7F8A;
+  --button-bg: linear-gradient(120deg, #2C7E95 0%, #2E9583 55%, #379E72 100%);
+  --nav-solid: #17505C;
 
   /* faint pastel card fills */
-  --pastel-green: #E7F5EA;
-  --pastel-pink: #E7F5EA;
+  --pastel-green: #E8F5F1;
+  --pastel-pink: #E8F5F1;
   --pastel-peach: #FFF1E6;
-  --pastel-mint: #E7F5EA;
+  --pastel-mint: #E6F4EE;
   --pastel-sky: #E8F1F6;
   --pastel-rose: #FFEDEF;
 
@@ -71,12 +70,13 @@
   --r-md: 12px;
   --r-lg: 18px;
   --r-pill: 999px;
-  --shadow-sm: 0 1px 3px rgba(61, 66, 71, 0.08);
-  --shadow-md: 0 2px 6px rgba(61, 66, 71, 0.06), 0 10px 24px rgba(61, 66, 71, 0.09);
+  --shadow-sm: 0 1px 3px rgba(23, 80, 92, 0.07);
+  --shadow-md: 0 2px 6px rgba(23, 80, 92, 0.06), 0 10px 24px rgba(23, 80, 92, 0.08);
   --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.16);
-  --focus: 0 0 0 4px rgba(10, 116, 163, 0.28);
+  --focus: 0 0 0 4px rgba(42, 138, 140, 0.25);
 
   /* layout */
+  --sidebar-w: 256px;
   --topbar-h: 64px;
   --gutter: 28px;
 

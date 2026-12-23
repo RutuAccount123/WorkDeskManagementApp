@@ -25,8 +25,6 @@ import LeavePage from '@/features/leave/LeavePage.jsx';
 import NotesPage from '@/features/notes/NotesPage.jsx';
 import EventsPage from '@/features/events/EventsPage.jsx';
 import BulletinPage from '@/features/bulletin/BulletinPage.jsx';
-import HomePage from '@/features/home/HomePage.jsx';
-import SettingsPage from '@/features/settings/SettingsPage.jsx';
 
 /** Every screen in the app, and who can open it. */
 export default function AppRoutes() {
@@ -38,12 +36,8 @@ export default function AppRoutes() {
     <Routes>
       <Route element={<AppLayout />}>
         {/* shared */}
-        {/* after signing in: every part of Work Desk as a card */}
-        <Route index element={<HomePage />} />
-        <Route path="my-work" element={<MyWorkPage />} />
-        {isAdmin && <Route path="dashboard" element={<AdminDashboardPage />} />}
-        {/* everyone: My Profile (ID card, PDF, points by month) */}
-        <Route path="my-dashboard" element={<MyWorkPage personalDashboard />} />
+        <Route index element={isAdmin ? <AdminDashboardPage /> : <MyWorkPage />} />
+        {isAdmin && <Route path="my-dashboard" element={<MyWorkPage personalDashboard />} />}
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:id" element={<TaskDetailPage />} />
         <Route path="tickets" element={<TicketsPage />} />
@@ -68,7 +62,6 @@ export default function AppRoutes() {
         {isAdmin && <Route path="employees" element={<EmployeesPage />} />}
         {isAdmin && <Route path="employees/:id" element={<EmployeeDetailPage />} />}
         {isAdmin && <Route path="recurring" element={<RecurringPage />} />}
-        {isAdmin && <Route path="settings" element={<SettingsPage />} />}
         {isFullAdmin && <Route path="policies" element={<PoliciesPage />} />}
         {isFullAdmin && <Route path="policies/:id" element={<PolicyDetailPage />} />}
         {/* employees: see their repeating tasks; stopping one is asked for with a ticket */}

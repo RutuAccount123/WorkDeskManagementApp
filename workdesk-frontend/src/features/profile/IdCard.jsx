@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { profilePhotoService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 import { encodeImage } from '@/utils/image.js';
+import { barcodeSvg } from '@/utils/barcode.js';
 import { LOGO, TAGLINE, idCardData } from './idCardPrint.js';
 
 export { downloadIdCardPdf } from './idCardPrint.js';
@@ -59,6 +60,7 @@ export default function IdCard({ person, onPhoto }) {
                 <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
               ))}
             </dl>
+            <div className="idcard-barcode" dangerouslySetInnerHTML={{ __html: barcodeSvg(data.code, { height: 44 }) }} />
           </div>
         </div>
         <footer className="idcard-foot">{TAGLINE}</footer>

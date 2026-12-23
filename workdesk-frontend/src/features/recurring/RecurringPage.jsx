@@ -4,7 +4,6 @@ import { useAuth } from '@/features/auth/AuthContext.jsx';
 import { DAYS, PRIORITIES, PRIORITY_LABEL, dayLabel, fmtDate, isoDay } from '@/utils/format.js';
 import { encodeImage } from '@/utils/image.js';
 import Modal from '@/components/ui/Modal.jsx';
-import BackToTasks from '@/components/ui/BackToTasks.jsx';
 import RepeatDueFields from '@/components/form/RepeatDueFields.jsx';
 import { addDays, dueError, firstStartDay } from '@/utils/repeatDue.js';
 
@@ -185,7 +184,6 @@ export default function Recurring() {
 
   return (
     <div className="page">
-      <BackToTasks />
       <header className="page-head">
         <div>
           <h1>Repeating tasks</h1>

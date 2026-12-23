@@ -71,7 +71,46 @@ export default function MyWork({ personalDashboard = false }) {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  // My Profile (admins): the ID card and my points by month. No calendar, leave, task lists or task buttons.
+  // shared by My work and My Profile: today's summary with desktop reminders, and work waiting for my review
+  const reminder = today && (
+    <section className={`reminder ${late ? 'has-late' : ''}`} aria-live="polite">
+      <div>
+        <h2 className="reminder-title">
+          {today.total === 0 ? 'Nothing planned for today yet'
+            : today.done === today.total ? 'All of today’s work is done'
+              : `${today.total - today.done} of ${today.total} tasks left for today`}
+        </h2>
+        <p className="reminder-text">
+          {today.total > 0 && <>{today.todo} to do, {today.progress} in progress, {today.done} done. </>}
+          {late > 0 && <strong className="text-overdue">{late} overdue. </strong>}
+          {today.next && <>Next up: <button className="link-btn" onClick={() => openTask(today.next)}>{today.next.title}</button></>}
+          {today.total === 0 && 'Add what you plan to do so it shows in your record.'}
+        </p>
+      </div>
+      {desktopSupported() && !desktop && (
+        <button className="btn ghost small" onClick={turnOnDesktop}
+          title="Pops up on the desktop only on the day before a task is due and on its due day">Turn on desktop reminders</button>
+      )}
+      {desktop && (
+        <span className="row desktop-toggle">
+          <span className="muted small" title="Only the day before a task is due and its due day pop up; everything else is in the bell">Desktop reminders on (due tomorrow / due today)</span>
+          <button className="btn ghost small" onClick={turnOffDesktop}>Stop desktop reminders</button>
+        </span>
+      )}
+    </section>
+  );
+  const reviewList = toReview.length > 0 && (
+    <section className="panel">
+      <div className="perf-head">
+        <h2 className="section-title">Waiting for my review <span className="count">{toReview.length}</span></h2>
+        <Link to="/tasks?scope=review&status=SUBMITTED" className="small">See all</Link>
+      </div>
+      <TaskBoard tasks={toReview} onOpen={setOpenId} showAssignee />
+    </section>
+  );
+
+  // My Profile: the ID card and points by month, then notifications (today + desktop reminders), work waiting for my
+  // review, the calendar (day / week / month / year) and repeating tasks, as on My work. No leave panel or task buttons.
   if (personalDashboard) {
     return (
       <div className="page">
@@ -84,6 +123,11 @@ export default function MyWork({ personalDashboard = false }) {
         </header>
         <IdCard person={user} onPhoto={setPhotoUrl} />
         <PointsCard today={today} refreshKey={refresh} />
+        {reminder}
+        {reviewList}
+        <WorkCalendar employeeId={user.id} onOpen={setOpenId} refreshKey={refresh} initialView="day" />
+        <RepeatingTaskList refreshKey={refresh} onChanged={bump} employeeId={isAdmin ? user.id : undefined} />
+        <TaskPanel openId={openId} onClose={() => setOpenId(null)} onChanged={bump} />
       </div>
     );
   }
@@ -104,43 +148,8 @@ export default function MyWork({ personalDashboard = false }) {
       <EmployeeProfileCard user={user} today={today} refreshKey={refresh} />
       <PerformanceCard refreshKey={refresh} />
 
-      {today && (
-        <section className={`reminder ${late ? 'has-late' : ''}`} aria-live="polite">
-          <div>
-            <h2 className="reminder-title">
-              {today.total === 0 ? 'Nothing planned for today yet'
-                : today.done === today.total ? 'All of today’s work is done'
-                  : `${today.total - today.done} of ${today.total} tasks left for today`}
-            </h2>
-            <p className="reminder-text">
-              {today.total > 0 && <>{today.todo} to do, {today.progress} in progress, {today.done} done. </>}
-              {late > 0 && <strong className="text-overdue">{late} overdue. </strong>}
-              {today.next && <>Next up: <button className="link-btn" onClick={() => openTask(today.next)}>{today.next.title}</button></>}
-              {today.total === 0 && 'Add what you plan to do so it shows in your record.'}
-            </p>
-          </div>
-          {desktopSupported() && !desktop && (
-            <button className="btn ghost small" onClick={turnOnDesktop}
-              title="Pops up on the desktop only on the day before a task is due and on its due day">Turn on desktop reminders</button>
-          )}
-          {desktop && (
-            <span className="row desktop-toggle">
-              <span className="muted small" title="Only the day before a task is due and its due day pop up; everything else is in the bell">Desktop reminders on (due tomorrow / due today)</span>
-              <button className="btn ghost small" onClick={turnOffDesktop}>Stop desktop reminders</button>
-            </span>
-          )}
-        </section>
-      )}
-
-      {toReview.length > 0 && (
-        <section className="panel">
-          <div className="perf-head">
-            <h2 className="section-title">Waiting for my review <span className="count">{toReview.length}</span></h2>
-            <Link to="/tasks?scope=review&status=SUBMITTED" className="small">See all</Link>
-          </div>
-          <TaskBoard tasks={toReview} onOpen={setOpenId} showAssignee />
-        </section>
-      )}
+      {reminder}
+      {reviewList}
 
       <LeaveTasksPanel refreshKey={refresh} onChanged={bump} />
       <WorkCalendar employeeId={personalDashboard ? user.id : undefined}
