@@ -1,5 +1,4 @@
 // The employee ID card: what it shows, and the printable version (opened in a print window: "Save as PDF").
-import { barcodeSvg } from '@/utils/barcode.js';
 
 export const LOGO = '/decent-decor-login.png';
 export const TAGLINE = 'Together We Grow…';
@@ -22,7 +21,6 @@ export function idCardData(person) {
       ['Blood Group', person.bloodGroup || '—'],
       ['Joining Date', idDate(person.joiningDate)],
     ],
-    code: person.employeeCode || String(person.id ?? ''),
   };
 }
 
@@ -60,10 +58,9 @@ export function idCardPrintHtml(person, photoDataUrl) {
   h1 { margin: 2mm 3mm 1mm; text-align: center; font-size: 5mm; color: #3D4247; }
   .center { display: flex; justify-content: center; }
   .role { margin: 0 0 2mm; padding: 0.8mm 4mm; border-radius: 1.5mm; background: #0A74A3; color: #fff; font-weight: 700; font-size: 3.2mm; }
-  table { margin: 0 5mm; border-collapse: collapse; font-size: 3mm; }
+  table { margin: 1mm 5mm 0; border-collapse: collapse; font-size: 3mm; }
   td { padding: 0.35mm 0; vertical-align: top; }
   td.k { color: #334155; white-space: nowrap; } td.c { padding: 0.35mm 1.5mm; } td.v { font-weight: 700; }
-  .bar { margin: 1.5mm 5mm 0; height: 8mm; } .bar svg { width: 100%; height: 100%; }
   .foot { margin-top: auto; padding: 2mm; text-align: center; color: #fff; font-style: italic; font-weight: 600; font-size: 3.2mm;
     background: #0A74A3; }
 </style></head><body>
@@ -74,7 +71,6 @@ export function idCardPrintHtml(person, photoDataUrl) {
   <h1>${esc(data.name)}</h1>
   <div class="center"><span class="role">${esc(data.designation)}</span></div>
   <table>${data.rows.map(([k, v]) => `<tr><td class="k">${esc(k)}</td><td class="c">:</td><td class="v">${esc(v)}</td></tr>`).join('')}</table>
-  <div class="bar">${barcodeSvg(data.code, { height: 40, color: '#000' })}</div>
   <div class="foot">${esc(TAGLINE)}</div>
 </div>
 <script>window.onload = function () { setTimeout(function () { window.print(); }, 300); };</script>

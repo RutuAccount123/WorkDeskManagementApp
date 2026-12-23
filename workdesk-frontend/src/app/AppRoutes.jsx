@@ -37,7 +37,8 @@ export default function AppRoutes() {
       <Route element={<AppLayout />}>
         {/* shared */}
         <Route index element={isAdmin ? <AdminDashboardPage /> : <MyWorkPage />} />
-        {isAdmin && <Route path="my-dashboard" element={<MyWorkPage personalDashboard />} />}
+        {/* everyone: My Profile (ID card, PDF, points, notifications, calendar) */}
+        <Route path="my-dashboard" element={<MyWorkPage personalDashboard />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:id" element={<TaskDetailPage />} />
         <Route path="tickets" element={<TicketsPage />} />

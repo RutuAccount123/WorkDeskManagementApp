@@ -36,6 +36,7 @@ export const EMPLOYEE_NAV = [
     section: 'My workspace',
     items: [
       { to: '/', label: 'My work', short: 'Work', icon: 'calendar' },
+      { to: '/my-dashboard', label: 'My Profile', short: 'Profile', icon: 'user' },
       { to: '/tasks', label: 'My tasks', short: 'Tasks', icon: 'tasks' },
       { to: '/tickets', label: 'Tickets', icon: 'ticket' },
       { to: '/leave', label: 'Leave', icon: 'leave' },

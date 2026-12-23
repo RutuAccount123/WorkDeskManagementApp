@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { profilePhotoService } from '@/services/index.js';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 import { encodeImage } from '@/utils/image.js';
-import { barcodeSvg } from '@/utils/barcode.js';
 import { LOGO, TAGLINE, idCardData } from './idCardPrint.js';
 
 export { downloadIdCardPdf } from './idCardPrint.js';
 
 /**
- * The employee ID card (My Profile). Upright like a real card on a phone; horizontal when there is room (laptop).
- * Full admins can change the photo from here.
+ * The employee ID card (My Profile, and each employee's page for admins). Upright like a real card on a phone;
+ * horizontal when there is room (laptop). employeeId: whose photo (none = mine). Full admins can change the photo here.
  */
-export default function IdCard({ person, onPhoto }) {
+export default function IdCard({ person, employeeId, onPhoto }) {
   const { isFullAdmin } = useAuth();
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -21,16 +20,17 @@ export default function IdCard({ person, onPhoto }) {
 
   useEffect(() => {
     let live = true;
-    profilePhotoService.get().then((url) => { if (live) { setPhoto(url); onPhoto?.(url); } }).catch(() => {});
+    setPhoto(null);
+    profilePhotoService.get(employeeId).then((url) => { if (live) { setPhoto(url); onPhoto?.(url); } }).catch(() => {});
     return () => { live = false; };
-  }, []);
+  }, [employeeId]);
 
   const upload = async (file) => {
     if (!file) return;
     setBusy(true); setError('');
     try {
-      await profilePhotoService.save(await encodeImage(file));
-      const url = await profilePhotoService.get();
+      await profilePhotoService.save(await encodeImage(file), employeeId);
+      const url = await profilePhotoService.get(employeeId);
       setPhoto(url); onPhoto?.(url);
     } catch (e) { setError(e.message || 'Could not upload this image.'); }
     finally { setBusy(false); if (inputRef.current) inputRef.current.value = ''; }
@@ -60,7 +60,6 @@ export default function IdCard({ person, onPhoto }) {
                 <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
               ))}
             </dl>
-            <div className="idcard-barcode" dangerouslySetInnerHTML={{ __html: barcodeSvg(data.code, { height: 44 }) }} />
           </div>
         </div>
         <footer className="idcard-foot">{TAGLINE}</footer>

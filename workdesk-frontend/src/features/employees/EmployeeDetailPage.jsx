@@ -1,25 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { employeeService, taskService } from '@/services/index.js';
-import { isoDay, sameDay, statusGroup, workDate } from '@/utils/format.js';
-import EmployeeProfileCard from '@/features/dashboard/EmployeeProfileCard.jsx';
+import { employeeService } from '@/services/index.js';
+import IdCard, { downloadIdCardPdf } from '@/features/profile/IdCard.jsx';
 import PerformanceCard from '@/features/performance/PerformanceCard.jsx';
-import { groupFmsTasks } from '@/features/tasks/taskGroups.js';
 import TaskForm from '@/features/tasks/TaskForm.jsx';
 import TaskPanel from '@/features/tasks/TaskPanel.jsx';
 import WorkCalendar from '@/features/calendar/WorkCalendar.jsx';
 import EmployeeLeavePanel from '@/features/leave/EmployeeLeavePanel.jsx';
 import { useAuth } from '@/features/auth/AuthContext.jsx';
 
-/** Admin: everything about one employee — profile, performance, and their work by day/week/month/year. */
+/** Admin: everything about one employee — their ID card, performance, and their work by day/week/month/year. */
 export default function EmployeeDetail() {
   const { isFullAdmin } = useAuth();
   const { id } = useParams();
   const empId = Number(id);
   const [emp, setEmp] = useState(null);
   const [employees, setEmployees] = useState([]);
-  const [today, setToday] = useState(null);
-  const [todayError, setTodayError] = useState('');
+  const [photoUrl, setPhotoUrl] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [assigning, setAssigning] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -35,19 +32,6 @@ export default function EmployeeDetail() {
       if (active) setError(e.message);
     });
     employeeService.list().then(setEmployees).catch(() => {});
-    const date = new Date();
-    const day = isoDay(date);
-    taskService.list({ assigneeId: empId, workFrom: day, workTo: day })
-      .then((tasks) => {
-        if (!active) return;
-        const work = groupFmsTasks(tasks.filter((task) => task.status !== 'CANCELLED' && sameDay(workDate(task), date)));
-        const counts = { todo: 0, progress: 0, done: 0 };
-        work.forEach((task) => { counts[statusGroup(task)] += 1; });
-        setToday(counts);
-      })
-      .catch((e) => {
-        if (active) setTodayError(e.message);
-      });
     return () => { active = false; };
   }, [empId]);
 
@@ -68,12 +52,13 @@ export default function EmployeeDetail() {
           </div>
         </div>
         <div className="row">
+          <button type="button" className="btn ghost" onClick={() => downloadIdCardPdf(emp, photoUrl)}>⬇ Download ID card (PDF)</button>
           <Link className="btn ghost" to={`/tasks?scope=all&assigneeId=${emp.id}`}>All their tasks</Link>
           {emp.active && isFullAdmin && <button className="btn primary" onClick={() => setAssigning(true)}>Assign a task</button>}
         </div>
       </header>
 
-      <EmployeeProfileCard user={emp} employeeId={empId} today={today} todayError={todayError} refreshKey={refresh} />
+      <IdCard person={emp} employeeId={empId} onPhoto={setPhotoUrl} />
       <PerformanceCard employeeId={empId} refreshKey={refresh} />
       <WorkCalendar employeeId={empId} employeeName={emp.fullName} onOpen={setOpenId} refreshKey={refresh} initialView="day" />
       <EmployeeLeavePanel employeeId={empId} employeeName={emp.fullName} onChanged={() => setRefresh((n) => n + 1)} />

@@ -66,7 +66,7 @@ describe.each([
     await user.click(within(sidebar).getByRole('link', { name: /Rahul|System Admin/ }));
     expect(await pageTitle()).toBe('My account');
     expect(topTitle()).toBe('My account');
-  });
+   }, 30000);   // visits every menu page
 });
 
 describe('today view carries over unfinished work', () => {
@@ -327,7 +327,7 @@ describe('admin dashboard stat cards', () => {
     expect(within(card).getByText('Department').nextSibling).toHaveTextContent('Management');
     expect(within(card).getByText('Blood Group')).toBeInTheDocument();
     expect(within(card).getByText('Joining Date')).toBeInTheDocument();
-    expect(within(card).getByRole('img', { name: 'Barcode ADM-001' })).toBeInTheDocument();
+    expect(within(card).queryByRole('img', { name: /Barcode/ })).not.toBeInTheDocument();   // no barcode
     expect(within(card).getByText('Together We Grow…')).toBeInTheDocument();
     const points = screen.getByRole('region', { name: 'My points' });
     expect(await within(points).findByText('/ 100 points')).toBeInTheDocument();
@@ -774,21 +774,22 @@ describe('permissions in the screens', () => {
     expect(back).toHaveAttribute('href', '/employees');
   });
 
-  it('admin employee detail reuses the employee profile dashboard and shows the add-image action', async () => {
+  it('admin employee page shows the new ID card of the employee with a PDF download and the add-photo action', async () => {
     const user = userEvent.setup();
     tokenStore.set('mock-1');
     start('/employees/3');
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Rahul Patil' })).toBeInTheDocument();
-    expect(screen.getByText('rahul@company.com')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add image' })).toBeInTheDocument();
-    const photoButton = screen.getByRole('button', { name: 'Choose profile photo for Rahul Patil' });
+    const card = await screen.findByRole('article', { name: 'ID card of Rahul Patil' });
+    expect(within(card).getByRole('heading', { level: 2, name: 'Rahul Patil' })).toBeInTheDocument();
+    expect(within(card).getByText('Employee ID').nextSibling).toHaveTextContent('EMP-102');
+    expect(within(card).getByText('Department').nextSibling).toHaveTextContent('Purchase');
+    expect(within(card).queryByRole('img', { name: /Barcode/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '⬇ Download ID card (PDF)' })).toBeInTheDocument();
+    // main admins can add the employee's photo from the card
     const photoInput = screen.getByLabelText('Choose profile photo');
     const openPicker = vi.spyOn(photoInput, 'click');
-    await user.click(photoButton);
+    await user.click(screen.getByRole('button', { name: 'Add photo' }));
     expect(openPicker).toHaveBeenCalledOnce();
-    expect(screen.queryByText('Add photo')).not.toBeInTheDocument();
-    expect(screen.queryByText('Remove image')).not.toBeInTheDocument();
     openPicker.mockRestore();
   });
 });
