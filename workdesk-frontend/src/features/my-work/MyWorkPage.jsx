@@ -119,7 +119,10 @@ export default function MyWork({ personalDashboard = false }) {
             <h1>{greeting}, {user.fullName.split(' ')[0]}</h1>
             <p className="muted">Your ID card and your points, month by month.</p>
           </div>
-          <button type="button" className="btn primary" onClick={() => downloadIdCardPdf(user, photoUrl)}>⬇ Download ID card (PDF)</button>
+          <div className="row">
+            <button type="button" className="btn ghost" onClick={() => setAdding(true)}>Add my work</button>
+            <button type="button" className="btn primary" onClick={() => downloadIdCardPdf(user, photoUrl)}>⬇ Download ID card (PDF)</button>
+          </div>
         </header>
         <IdCard person={user} onPhoto={setPhotoUrl} />
         <PointsCard today={today} refreshKey={refresh} />
@@ -128,6 +131,9 @@ export default function MyWork({ personalDashboard = false }) {
         <WorkCalendar employeeId={user.id} onOpen={setOpenId} refreshKey={refresh} initialView="day" />
         <RepeatingTaskList refreshKey={refresh} onChanged={bump} employeeId={isAdmin ? user.id : undefined} />
         <TaskPanel openId={openId} onClose={() => setOpenId(null)} onChanged={bump} />
+        {adding && (
+          <AddWorkForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); bump(); }} />
+        )}
       </div>
     );
   }

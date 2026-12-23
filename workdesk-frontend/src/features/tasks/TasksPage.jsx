@@ -149,7 +149,7 @@ export default function Tasks() {
           <p className="muted">{tasks ? `${groupFmsTasks(tasks).length} shown` : ' '}</p>
         </div>
         <div className="row">
-          {!isAdmin && <button className="btn ghost" onClick={() => setEditing({ own: true })}>Add my work</button>}
+          <button className="btn ghost" onClick={() => setEditing({ own: true })}>Add my work</button>
           {isAdmin && tasks?.length > 0 && (selectMode
             ? <button className="btn ghost" onClick={exitSelectMode}>Cancel selection</button>
             : <button className="btn ghost" onClick={() => setSelectMode(true)}>Select tasks</button>)}

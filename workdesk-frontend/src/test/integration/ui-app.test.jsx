@@ -337,10 +337,12 @@ describe('admin dashboard stat cards', () => {
     // below: today's notifications (with desktop reminders) and the whole calendar: day, week, month
     expect(await screen.findByText(/Nothing planned for today yet|tasks left for today|All of today’s work is done/)).toBeInTheDocument();
     for (const name of ['Day', 'Week', 'Month']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
-    // still no task buttons or the old performance card here
+    // Add my work is here; no Assign button or the old performance card
     expect(screen.queryByRole('heading', { name: 'Monthly performance' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add my work' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Assign a task' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add my work' }));
+    const addDialog = await screen.findByRole('dialog', { name: 'Add my work' });
+    await user.click(within(addDialog).getByRole('button', { name: 'Cancel' }));
 
     await user.click(within(document.querySelector('.sidebar')).getByRole('link', { name: 'Dashboard' }));
     expect(await screen.findByRole('heading', { level: 1, name: /Good morning|Good afternoon|Good evening/ })).toBeInTheDocument();
@@ -415,7 +417,7 @@ describe('permissions in the screens', () => {
       await user.click(next);
     }
     expect(within(dueToday).getByText('Scoped department task')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add my work' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add my work' })).toBeInTheDocument();
   });
 
   it('instruments tab: materials list with quantity; the quantity opens each unit with all its fields', async () => {
